@@ -1,0 +1,22 @@
+# Le build n'a besoin que du code : données et secrets vivent dans le volume ./data
+# et dans .env (lu par docker compose côté hôte), jamais dans l'image.
+.git
+.github
+.claude
+.venv
+.env
+.pytest_cache
+data/
+logs/
+deploy/
+tests/
+test_*.py
+__pycache__/
+*.pyc
+*.pdf
+*.csv
+*.log
+*.md
+codex.json
+docker-compose.yml
+Dockerfile
