@@ -1,0 +1,127 @@
+# Analyse des dépenses : catégories, « qu'est-ce qui augmente ? », Belfius
+
+État au **07/12/2026** : la catégorisation par règles et les graphiques existent ; les écrans
+d'analyse et le second compte sont à faire.
+
+Liens : [README.md](README.md) · [TODO.md](TODO.md) · [donnees-sqlite.md](donnees-sqlite.md) ·
+[connecteur-ia.md](connecteur-ia.md)
+
+---
+
+## 1. La question de départ
+
+> Mes dépenses ont augmenté. Où ? Courses, Amazon, gadgets, autre chose ? Et tout ce qui n'est pas
+> classé, je ne le vois pas.
+
+Donc trois écrans, dans cet ordre de priorité :
+
+1. **Ce qui a augmenté** (comparaison de périodes).
+2. **À classer** (non classés + « Divers »).
+3. **Explorer** (liste filtrable / triable de toutes les transactions).
+
+## 2. Catégories
+
+23 catégories aujourd'hui (`data/cathegorie.json`), ex. 🛒 Alimentation / Courses, 🛍️ Amazon /
+E-commerce, 💻 High-Tech, 🍕 Resto / Bar / Café, 📺 Streaming / IA / Abonnement, ❓ Divers,
+🔄 Virement interne / Non-dépense.
+
+### Comment une transaction est classée
+
+1. **Règle manuelle** (`merchant_rules.source = 'manual'` ou `'mcp'`) — ce que j'ai décidé.
+2. **Règle par défaut** (`source = 'seed'`, issue de `cathegorie.json`), dans l'ordre de `priority`.
+3. Rien ne correspond → **non classée** (et non plus « Divers » par défaut : « Divers » devient un
+   choix explicite, pas un fourre-tout silencieux).
+
+`category_source` sur chaque transaction dit d'où vient la catégorie (`rule`, `manual`, `mcp`,
+`none`) : une correction manuelle sur une ligne n'est jamais écrasée par une règle.
+
+### Améliorations prévues
+
+| | Amélioration |
+|---|---|
+| 🔜 | Découper les catégories trop larges : « 💻 High-Tech » vs « 🎮 Gadgets », « Amazon » par contenu impossible (le relevé ne dit pas ce qui a été acheté) → au moins une note libre par transaction |
+| 🔜 | Sous-catégories ? **Non** au début : une note + un tag suffisent (keep it simple) |
+| 🔜 | Budget mensuel par catégorie (`categories.budget_cents`) → barre de progression + notification si dépassé |
+| 🔜 | Règles par regex pour les marchands à préfixe variable (`SUMUP *…`, `PAY*…`, `MOLLIE *…`) |
+| 🔜 | Normalisation marchands : regrouper les variantes (`AMZN MKTP`, `AMAZON.FR`, `AMAZON EU`) |
+
+## 3. Écran « Ce qui augmente »
+
+| Élément | Détail |
+|---|---|
+| Périodes | ce mois vs moyenne des 3 (ou 6, 12) mois précédents ; ou mois M vs M-12 |
+| Par catégorie | tableau trié par **écart en €** décroissant : catégorie, période A, période B, écart €, écart % |
+| Drill-down | clic sur une catégorie → mêmes colonnes **par marchand** → clic → les transactions |
+| Nouveaux marchands | marchands jamais vus avant la période (souvent la vraie source d'une hausse) |
+| Fréquence vs panier | pour une catégorie qui monte : plus de passages, ou un ticket moyen plus élevé ? |
+| Graphe | barres empilées par mois (12 derniers mois), une couleur par catégorie |
+| Exclusions | `status != 'active'` et catégories `is_expense = 0` (virements internes, investissements) exclues |
+
+Exemple de requête (base de la vue) :
+
+```sql
+WITH a AS (SELECT category, SUM(-amount_cents) s FROM v_expenses
+           WHERE month = :m GROUP BY category),
+     b AS (SELECT category, SUM(-amount_cents)/3.0 s FROM v_expenses
+           WHERE month BETWEEN :m_minus_3 AND :m_minus_1 GROUP BY category)
+SELECT COALESCE(a.category,b.category) category,
+       COALESCE(a.s,0)/100.0 ce_mois, COALESCE(b.s,0)/100.0 moyenne_3m,
+       (COALESCE(a.s,0)-COALESCE(b.s,0))/100.0 ecart
+FROM a FULL OUTER JOIN b USING(category)
+ORDER BY ecart DESC;
+```
+
+(`FULL OUTER JOIN` existe depuis SQLite 3.39 — OK avec l'image `python:3.11-slim`.)
+
+## 4. Écran « À classer »
+
+- Liste des marchands **non classés ou en Divers**, groupés par marchand, triés par **montant total**
+  (les plus gros d'abord : ce sont eux qui faussent l'analyse).
+- Pour chaque marchand : nombre de lignes, total, dernière date, une ligne d'exemple.
+- Choisir une catégorie → crée une règle (`merchant_rules`, `source='manual'`) et reclasse toutes les
+  lignes concernées (comme l'actuel `/api/categorie` en lot).
+- Option « seulement cette transaction » (pas de règle).
+- Compteur visible partout : **« 37 transactions à classer (412 €) »**.
+- Aide de Claude : voir [connecteur-ia.md](connecteur-ia.md) §4 (Claude propose, je valide).
+
+## 5. Écran « Explorer »
+
+- Tableau paginé côté serveur : date, compte, marchand, catégorie, montant, statut, note.
+- Filtres : période, compte, catégorie, marchand (recherche), montant min/max, statut, non classés.
+- Tri sur chaque colonne.
+- Édition en ligne : catégorie, statut (annulée / interne), note.
+- Bouton **Exporter** (filtre courant) → `.xlsx` ou `.csv`.
+- Sur smartphone : cartes au lieu du tableau, filtres dans un panneau.
+
+## 6. Second compte : Belfius (phase 2)
+
+Belfius sert aux **prêts et factures périodiques** (charges fixes). Sans lui, l'analyse ne voit que
+les dépenses « carte » de Trade Republic.
+
+| Étape | Détail |
+|---|---|
+| Source | export **CSV** de Belfius Direct Net si disponible (bien plus fiable que le PDF) ; sinon PDF de relevé |
+| Parseur | `models/parsers/belfius_csv_parser.py` (+ PDF si besoin), même interface que le parseur TR |
+| Compte | `accounts.code = 'belfius'`, chaque ligne porte son `account_id` |
+| Virements entre comptes | Belfius → TR (ou l'inverse) = `status 'interne'`, détectés par montant + date ± 2 jours |
+| Catégories | prêts, énergie, assurances, télécom… (catégories « fixes » à ajouter) |
+
+### Récurrents extrapolés
+
+Quand je n'ai pas tous les relevés Belfius :
+
+- Table `recurring` : libellé, catégorie, montant, périodicité (mensuel / trimestriel / annuel),
+  jour, date de début / fin, compte.
+- Détection automatique depuis les relevés fournis : même bénéficiaire + montant stable + intervalle
+  régulier → proposé comme récurrent, je confirme.
+- Les mois sans relevé : lignes **estimées** (`source = 'estimated'`), affichées en pointillé /
+  italique et exclues par défaut des totaux « réels » (case à cocher pour les inclure).
+- Vue « Charges fixes vs dépenses variables » : ce qui est incompressible vs ce qui est pilotable.
+
+## 7. Notifications liées à l'analyse
+
+(Mécanisme dans [application-smartphone.md](application-smartphone.md).)
+
+- Budget d'une catégorie dépassé (ou à 80 %).
+- Bilan mensuel le 1er du mois : total, top 3 hausses, nombre de lignes à classer.
+- Dépense inhabituelle (> 3× la médiane du marchand) — optionnel.
