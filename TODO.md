@@ -41,11 +41,17 @@ Légende : *(moi)* = action manuelle de ma part (VPS, téléphone, comptes), pas
 - [x] `vps-health.yml` (actif quand `SITE_URL` est définie)
 - [x] `dependabot.yml`
 - [ ] Utilisateur non-root dans l'image, `mem_limit` (à calibrer après une vraie synchro TR)
+- [ ] Retirer Playwright / Chromium de l'image si la connexion TR v2 tient (plus de jeton WAF nécessaire, ~1 Go de moins)
 - [ ] `vps-audit.yml` : audit en lecture seule (RAM, disque, conteneurs, nginx, certificats)
 - [ ] `rollback.yml` + convention de tags `vX.Y.Z`
 - [ ] nginx versionné : en-têtes de sécurité, `limit_req` sur `/api/auth`, installé par le déploiement
 - [ ] logrotate pour `logs/`
 - [ ] *(moi)* HTTPS actif sur `trade-bernotti.duckdns.org` (`deploy/setup-https.sh`)
+
+- [x] Synchro TR : passage à la connexion web **v2** de Trade Republic (la v1 répond
+      `400 MISSING_REQUIRED_HEADER`) : confirmation dans l'app TR (le site attend tout seul) ou code
+      d'appli d'authentification ; messages d'erreur précis (statut HTTP, code TR)
+- [ ] *(moi)* Valider une synchro réelle avec la v2
 
 ## Phase 2 — SQLite + mono-utilisateur ✅ (code)
 

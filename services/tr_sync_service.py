@@ -2,11 +2,14 @@
 """
 TR Sync Service - Synchronisation Trade Republic en 2 etapes.
 
-Flow :
-    1. initiate(creds) -> (api, countdown_sec)
-       - Cree TradeRepublicApi
-       - Appelle initiate_weblogin() -> envoie un push a l'app TR mobile
-       - Retourne l'instance + le delai avant expiration du code
+Flow (connexion web « v2 » de Trade Republic, la v1 repond 400 MISSING_REQUIRED_HEADER
+depuis decembre 2026) :
+    1. initiate(creds) -> InitResult(api, countdown, needs_code)
+       - Cree TradeRepublicApi(use_v2_login=True) : pas de jeton WAF / Chromium necessaire
+       - initiate_weblogin() -> TR demande une confirmation dans l'app mobile, ou (si le
+         compte en a une) un code d'application d'authentification (needs_code=True)
+    1b. login_status(api) -> "PENDING" | "CONFIRMED" | ... (le front interroge en boucle
+        tant que la confirmation dans l'app n'est pas faite)
 
     2. complete_and_sync(api, code, existing_rows, user_known_merchants)
         - Appelle complete_weblogin(code) -> session WebSocket prete
@@ -62,7 +65,8 @@ class SyncResult:
 class InitResult:
     """Retour de initiate_weblogin (sans le PIN/phone)."""
     api: object  # TradeRepublicApi
-    countdown_seconds: int  # delai avant expiration du code
+    countdown_seconds: int  # delai avant expiration de la demande
+    needs_code: bool = False  # True : code d'appli d'authentification ; False : confirmer dans l'app TR
 
 
 def describe_tr_error(e: Exception) -> str:
@@ -75,6 +79,15 @@ def describe_tr_error(e: Exception) -> str:
     if resp is None:
         if isinstance(e, ValueError) and "WAF" in str(e):
             return "requete bloquee par le pare-feu (WAF) de Trade Republic"
+        if isinstance(e, TimeoutError):
+            return "connexion non confirmee a temps dans l'app TR"
+        # Messages de connexion de pytr (LOGIN_ERRORS) : textes fixes, sans identifiant.
+        try:
+            from pytr.api import LOGIN_ERRORS
+            if isinstance(e, ValueError) and str(e) in LOGIN_ERRORS.values():
+                return str(e)
+        except ImportError:
+            pass
         return type(e).__name__
     status = getattr(resp, "status_code", "?")
     codes, wait = [], None
@@ -121,7 +134,7 @@ class TRSyncService:
             phone_no=creds.phone,
             pin=creds.pin,
             save_cookies=False,
-            waf_token="playwright",
+            use_v2_login=True,
         )
 
         try:
@@ -131,8 +144,18 @@ class TRSyncService:
             logger.error("TR initiate KO : %s", detail)
             raise RuntimeError(f"Connexion Trade Republic refusee : {detail}") from None
 
-        logger.info("TR initiate OK, countdown=%ds", countdown)
-        return InitResult(api=api, countdown_seconds=int(countdown))
+        needs_code = bool(getattr(api, "weblogin_needs_authenticator", False))
+        logger.info("TR initiate OK, countdown=%ds, needs_code=%s", countdown, needs_code)
+        return InitResult(api=api, countdown_seconds=int(countdown), needs_code=needs_code)
+
+    @staticmethod
+    def login_status(api) -> str:
+        """Etat de la demande de connexion (une requete, rapide). '' si illisible."""
+        try:
+            return str(api._get_weblogin_process(quiet=True).get("status") or "")
+        except Exception as e:
+            logger.warning("TR login_status KO : %s", describe_tr_error(e))
+            return ""
 
     # ============================================================
     # ETAPE 2 - COMPLETE + SYNC
@@ -158,16 +181,18 @@ class TRSyncService:
                 - tr_raw_events.csv   : tous les events bruts recus de l'API
                 - tr_parse_report.csv : rapport event par event (garde/supprime + raison)
         """
-        if not verify_code or not verify_code.isdigit():
-            raise RuntimeError("Code de verification invalide")
+        needs_code = bool(getattr(api, "weblogin_needs_authenticator", False))
+        if needs_code and not (verify_code and verify_code.isdigit()):
+            raise RuntimeError("Code de l'application d'authentification requis")
 
         try:
-            api.complete_weblogin(verify_code)
+            # Sans code : attend (quelques secondes au plus si le front a deja vu
+            # « CONFIRMED ») que la connexion soit confirmee dans l'app TR.
+            api.complete_weblogin(verify_code if needs_code else None)
         except Exception as e:
-            logger.error("TR complete_weblogin KO : %s", type(e).__name__)
-            raise RuntimeError(
-                f"Validation code Trade Republic echouee ({type(e).__name__})"
-            ) from None
+            detail = describe_tr_error(e)
+            logger.error("TR complete_weblogin KO : %s", detail)
+            raise RuntimeError(f"Validation Trade Republic echouee : {detail}") from None
 
         logger.info("TR login complet, debut sync timeline")
 

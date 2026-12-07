@@ -407,16 +407,35 @@ def tr_sync_init():
         "ok": True,
         "session_id": session_id,
         "countdown_seconds": init_result.countdown_seconds,
+        "needs_code": init_result.needs_code,
         "sync_mode": "incrementale" if last_event_iso else "complete",
         "last_event_iso": last_event_iso,
-        "message": f"Code envoyé sur l'app TR. Tu as {init_result.countdown_seconds}s pour le saisir.",
+        "message": (f"Saisis le code de ton application d'authentification ({init_result.countdown_seconds}s)."
+                    if init_result.needs_code else
+                    f"Confirme la connexion dans l'app Trade Republic ({init_result.countdown_seconds}s)."),
     })
+
+
+@api_bp.route("/tr/sync/status", methods=["POST"])
+@require_login
+def tr_sync_status():
+    """État de la demande de connexion TR (le front interroge en boucle). Body : {"session_id"}."""
+    session_id = ((request.get_json(silent=True) or {}).get("session_id") or "").strip()
+    try:
+        api = TRSessionStore().get(session_id, expected_user_id=OWNER)
+    except KeyError:
+        return jsonify({"error": "Session expirée ou invalide. Recommence depuis l'étape 1."}), 410
+    return jsonify({"ok": True, "status": TRSyncService.login_status(api)})
 
 
 @api_bp.route("/tr/sync/verify", methods=["POST"])
 @require_login
 def tr_sync_verify():
-    """ÉTAPE 2 — Body : {"session_id": "...", "code": "1234"}. L'instance pytr est détruite après."""
+    """
+    ÉTAPE 2 — Body : {"session_id": "...", "code": ""} (connexion confirmée dans l'app TR)
+    ou {"session_id": "...", "code": "123456"} (appli d'authentification).
+    L'instance pytr est détruite après, succès ou échec.
+    """
     if not request.is_json:
         return jsonify({"error": "Content-Type doit être application/json"}), 415
     payload = request.get_json(silent=True) or {}
@@ -427,7 +446,8 @@ def tr_sync_verify():
 
     if not session_id:
         return jsonify({"error": "session_id manquant"}), 400
-    if not code.isdigit() or not 4 <= len(code) <= 8:
+    # Code vide = connexion confirmée dans l'app TR ; sinon code d'appli d'authentification.
+    if code and (not code.isdigit() or not 4 <= len(code) <= 8):
         return jsonify({"error": "code invalide (4-8 chiffres)"}), 400
 
     store = TRSessionStore()

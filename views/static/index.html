@@ -906,18 +906,20 @@
     <!-- ÉTAPE 2 : code reçu sur l'app TR mobile -->
     <div id="tr-sync-step-2" style="display:none">
       <p class="warn">
-        Un code a été envoyé à ton <strong>app Trade Republic mobile</strong>.
-        Saisis-le ci-dessous. Le code expire dans <span id="tr-sync-countdown">…</span>.
+        <span id="tr-sync-step2-msg">Ouvre ton <strong>app Trade Republic</strong> et confirme la connexion.</span>
+        La demande expire dans <span id="tr-sync-countdown">…</span>.
       </p>
       <p id="tr-sync-mode-hint" style="font-size:0.78rem; color:var(--muted); margin:0 0 0.6rem 0;"></p>
       <form id="tr-sync-form-2" autocomplete="off" novalidate>
-        <label for="tr-sync-code">Code de validation</label>
+        <div id="tr-sync-code-wrap">
+        <label for="tr-sync-code">Code de ton application d'authentification</label>
         <input
           type="text" id="tr-sync-code" name="tr-sync-code"
           inputmode="numeric"
           placeholder="1234"
           autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false"
-          required pattern="^\d{4,8}$" maxlength="8" />
+          pattern="^\d{4,8}$" maxlength="8" />
+        </div>
 
         <div class="actions">
           <button type="button" id="tr-sync-cancel-2" class="secondary">Annuler</button>
@@ -2448,7 +2450,8 @@ function trSyncStartCountdown(seconds) {
     if (remaining <= 0) {
       clearInterval(_trSyncState.countdownTimer);
       elt.textContent = "expiré";
-      trSyncSetStatus("⏱ Code expiré. Annule et recommence.", "err");
+      _trSyncState.sessionId = null;   // arrête l'attente de confirmation
+      trSyncSetStatus("⏱ Demande expirée. Annule et recommence.", "err");
     } else {
       render();
     }
@@ -2531,7 +2534,7 @@ $("tr-sync-form-1").addEventListener("submit", async (e) => {
     }
     // Succès : on stocke le session_id en RAM JS (juste pour la durée de la modal)
     _trSyncState.sessionId = d.session_id;
-    trSyncSetStatus("📱 Vérifie ton app TR pour le code", "ok");
+    _trSyncState.needsCode = !!d.needs_code;
     // Hint sur le mode (full vs incremental)
     const hint = $("tr-sync-mode-hint");
     if (d.sync_mode === "incrementale" && d.last_event_iso) {
@@ -2541,8 +2544,20 @@ $("tr-sync-form-1").addEventListener("submit", async (e) => {
       hint.textContent = "Mode : sync complète (première fois). Ça peut prendre 30-60 secondes.";
     }
     trSyncShowStep(2);
-    trSyncStartCountdown(d.countdown_seconds || 60);
-    setTimeout(() => $("tr-sync-code").focus(), 50);
+    trSyncStartCountdown(d.countdown_seconds || 120);
+    $("tr-sync-code-wrap").style.display = _trSyncState.needsCode ? "" : "none";
+    $("tr-sync-submit-2").style.display = _trSyncState.needsCode ? "" : "none";
+    if (_trSyncState.needsCode) {
+      $("tr-sync-step2-msg").innerHTML =
+        "Saisis le code de ton <strong>application d'authentification</strong>.";
+      trSyncSetStatus("🔐 Code d'authentification demandé", "ok");
+      setTimeout(() => $("tr-sync-code").focus(), 50);
+    } else {
+      $("tr-sync-step2-msg").innerHTML =
+        "Ouvre ton <strong>app Trade Republic</strong> et confirme la connexion.";
+      trSyncSetStatus("📱 En attente de ta confirmation dans l'app Trade Republic…", "ok");
+      trSyncWaitConfirmation();
+    }
   } catch (err) {
     trSyncSetStatus(`❌ ${err.message}`, "err");
   } finally {
@@ -2550,21 +2565,53 @@ $("tr-sync-form-1").addEventListener("submit", async (e) => {
   }
 });
 
-// ─── ÉTAPE 2 : code → /api/tr/sync/verify ──────────────────────────────────
+// ─── ÉTAPE 2a : confirmation dans l'app TR → /api/tr/sync/status (en boucle) ─
+async function trSyncWaitConfirmation() {
+  const sid = _trSyncState.sessionId;
+  let misses = 0;
+  while (_trSyncState.sessionId === sid) {
+    await new Promise(res => setTimeout(res, 2000));
+    if (_trSyncState.sessionId !== sid) return;        // modale fermée / relancée
+    try {
+      const r = await apiFetch("/api/tr/sync/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sid }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { trSyncSetStatus(`❌ ${d.error || r.statusText}`, "err"); return; }
+      if (d.status === "CONFIRMED" || d.status === "COMPLETED") { await trSyncVerify(""); return; }
+      if (d.status === "PENDING") { misses = 0; continue; }
+      if (d.status && d.status !== "PENDING") {
+        trSyncSetStatus(`❌ Connexion refusée ou expirée (${d.status}). Annule et recommence.`, "err");
+        return;
+      }
+      if (++misses >= 5) { trSyncSetStatus("❌ Trade Republic ne répond plus. Annule et recommence.", "err"); return; }
+    } catch (err) {
+      if (++misses >= 5) { trSyncSetStatus(`❌ ${err.message}`, "err"); return; }
+    }
+  }
+}
+
+// ─── ÉTAPE 2b : code d'appli d'authentification (si le compte en a une) ──────
 $("tr-sync-form-2").addEventListener("submit", async (e) => {
   e.preventDefault();
   const code = $("tr-sync-code").value.trim();
-  const submit = $("tr-sync-submit-2");
-
   if (!/^\d{4,8}$/.test(code)) {
     trSyncSetStatus("❌ Code invalide (4-8 chiffres)", "err");
     return;
   }
+  $("tr-sync-code").value = "";
+  await trSyncVerify(code);
+});
+
+// ─── Synchronisation → /api/tr/sync/verify ──────────────────────────────────
+async function trSyncVerify(code) {
+  const submit = $("tr-sync-submit-2");
   if (!_trSyncState.sessionId) {
     trSyncSetStatus("❌ Session perdue. Annule et recommence.", "err");
     return;
   }
-
   submit.disabled = true;
   trSyncSetStatus("⏳ Synchronisation en cours… (peut prendre 30s)", "");
 
@@ -2573,7 +2620,8 @@ $("tr-sync-form-2").addEventListener("submit", async (e) => {
     code,
     full: _trSyncState.forceFull,
   });
-  $("tr-sync-code").value = "";
+  _trSyncState.sessionId = null;   // la session TR est détruite côté serveur après cet appel
+  if (_trSyncState.countdownTimer) clearInterval(_trSyncState.countdownTimer);
 
   try {
     const r = await apiFetch("/api/tr/sync/verify", {
@@ -2611,7 +2659,7 @@ $("tr-sync-form-2").addEventListener("submit", async (e) => {
   } finally {
     submit.disabled = false;
   }
-});
+}
 
 // Vrai <form> + autocomplete username/current-password : Chrome propose d'enregistrer
 // l'identifiant et le mot de passe (gestionnaire de mots de passe Google).
