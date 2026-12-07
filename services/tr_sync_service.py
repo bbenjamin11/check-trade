@@ -65,6 +65,40 @@ class InitResult:
     countdown_seconds: int  # delai avant expiration du code
 
 
+def describe_tr_error(e: Exception) -> str:
+    """
+    Explication lisible d'un echec pytr, SANS identifiant : statut HTTP, codes d'erreur
+    renvoyes par Trade Republic (errorCode) et delai d'attente eventuel. Jamais le corps
+    brut de la reponse ni les arguments de la requete.
+    """
+    resp = getattr(e, "response", None)
+    if resp is None:
+        if isinstance(e, ValueError) and "WAF" in str(e):
+            return "requete bloquee par le pare-feu (WAF) de Trade Republic"
+        return type(e).__name__
+    status = getattr(resp, "status_code", "?")
+    codes, wait = [], None
+    try:
+        body = resp.json()
+        for err in (body.get("errors") or []) if isinstance(body, dict) else []:
+            if isinstance(err, dict):
+                if err.get("errorCode"):
+                    codes.append(str(err["errorCode"])[:60])
+                meta = err.get("meta") or {}
+                if isinstance(meta, dict) and str(meta.get("nextAttemptInSeconds", "")).isdigit():
+                    wait = int(meta["nextAttemptInSeconds"])
+    except Exception:
+        pass
+    parts = [f"HTTP {status}"] + codes
+    if status == 429 or "TOO_MANY_REQUESTS" in codes:
+        parts.append("trop de tentatives" + (f", reessaie dans {wait} s" if wait else ""))
+    elif status in (401, 403) and not codes:
+        parts.append("numero ou PIN refuse, ou acces bloque")
+    elif wait:
+        parts.append(f"reessaie dans {wait} s")
+    return " - ".join(parts)
+
+
 class TRSyncService:
     """Service stateless. Aucun etat conserve entre appels."""
 
@@ -93,10 +127,9 @@ class TRSyncService:
         try:
             countdown = api.initiate_weblogin()
         except Exception as e:
-            logger.error("TR initiate KO : %s", type(e).__name__)
-            raise RuntimeError(
-                f"Initiate Trade Republic echoue ({type(e).__name__})"
-            ) from None
+            detail = describe_tr_error(e)
+            logger.error("TR initiate KO : %s", detail)
+            raise RuntimeError(f"Connexion Trade Republic refusee : {detail}") from None
 
         logger.info("TR initiate OK, countdown=%ds", countdown)
         return InitResult(api=api, countdown_seconds=int(countdown))
