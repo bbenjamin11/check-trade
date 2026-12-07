@@ -5,7 +5,8 @@ transactions Trade Republic (synchro `pytr` ou relevé PDF), les classe par cat�
 ce qui augmente, mois après mois. Hébergée sur mon VPS (le même que Neuf Mètres), installable sur mon
 smartphone Android comme une application (PWA), et interrogeable depuis Claude via un serveur MCP.
 
-> **État au 07/12/2026.** Ce README décrit la **cible**. Ce qui existe déjà est marqué ✅, ce qui
+> **État au 07/12/2026.** Ce README décrit la **cible** ; phases 0 à 2 codées (nettoyage, workflows,
+> SQLite + connexion par mot de passe), migration des données à lancer sur le VPS. Ce qui existe déjà est marqué ✅, ce qui
 > reste à faire 🔜 (détail et ordre dans [TODO.md](TODO.md)).
 
 ---
@@ -30,8 +31,8 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
 - **Pas multi-utilisateur** : l'idée de plusieurs comptes était une fausse bonne idée. Un seul
   compte (moi). Une base de test séparée pour les essais.
 - **Données en clair dans SQLite, mais protégées** : le CSV chiffré par PIN compliquait tout
-  (Excel, analyse, contrôle des données). La protection passe par l'**accès** (mot de passe + double
-  authentification, HTTPS, VPS) et par des **sauvegardes chiffrées** — voir
+  (Excel, analyse, contrôle des données). La protection passe par l'**accès** (identifiant + mot de
+  passe enregistrés dans Chrome, HTTPS, VPS) et par des **sauvegardes chiffrées** — voir
   [exploitation-securite.md](exploitation-securite.md).
 - **Aucun identifiant Trade Republic stocké** : numéro + PIN TR saisis à chaque synchro, en RAM
   seulement ([SECURITY_NOTES.md](SECURITY_NOTES.md)).
@@ -49,14 +50,14 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
 | ✅ | Dédoublonnage | par `TR_ID` (synchro) et par contenu (PDF) |
 | ✅ | Transactions annulées / internes | statut `annulee` / `interne`, exclues des totaux |
 | ✅ | Graphiques | Chart.js (répartition, évolution) |
-| 🔜 | **Base SQLite en clair** | remplace `data/users/*/Releve.csv` chiffré — [donnees-sqlite.md](donnees-sqlite.md) |
-| 🔜 | **Mono-utilisateur + 2FA** | mot de passe + code TOTP (Google Authenticator / Aegis) |
+| ✅ | **Base SQLite en clair** | `data/check-trade.db`, remplace `data/users/*/Releve.csv` chiffré (migration à lancer une fois) — [donnees-sqlite.md](donnees-sqlite.md) |
+| ✅ | **Mono-utilisateur** | identifiant + mot de passe (haché scrypt), session 30 jours, blocage après 5 échecs |
+| ✅ | **Export CSV** | `/api/export.csv`, ouvrable dans Excel |
 | 🔜 | **Analyse « qu'est-ce qui augmente »** | comparaison de périodes, top hausses, non-classés — [analyse-depenses.md](analyse-depenses.md) |
 | 🔜 | **PWA + `/installer`** | icône sur l'écran d'accueil Android — [application-smartphone.md](application-smartphone.md) |
 | 🔜 | **Notifications push** | synchro TR trop ancienne, déploiement réussi, serveur démarré, 3 connexions ratées |
 | 🔜 | **Connecteur IA (MCP)** | fouiller les données depuis Claude, aide au classement — [connecteur-ia.md](connecteur-ia.md) |
-| 🔜 | **Compte Belfius** | import des exports Belfius (prêts, factures) + récurrents extrapolés (phase 2) |
-| 🔜 | **Export Excel** | `.xlsx` / `.csv` en clair, à la demande |
+| 🔜 | **Compte Belfius** | relevés PDF (Belfius n'exporte pas en CSV) lus par un parseur ou par Claude via MCP + récurrents extrapolés |
 
 ---
 
@@ -73,8 +74,9 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
  │ gunicorn (1 worker, threads)                                    │
  │  Flask app.py                                                   │
  │   ├─ controllers/  (routes web + API JSON)                      │
- │   ├─ services/     (auth, synchro TR, import, catégorisation)   │
- │   ├─ models/       (parseurs PDF, accès SQLite)                 │
+ │   ├─ services/     (auth, synchro TR)                           │
+ │   ├─ parser.py     (PDF TR, marchands, catégories, doublons)    │
+ │   ├─ db/           (SQLite : connexion, migrations, requêtes)   │
  │   ├─ notify/       (Web Push VAPID)            🔜               │
  │   └─ mcp_server/   (outils MCP + OAuth)        🔜               │
  └────────────┬────────────────────────────────────────────────────┘
@@ -101,7 +103,8 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
 python -m venv .venv
 source .venv/bin/activate          # Windows : .venv\Scripts\activate
 pip install -r requirements-dev.txt
-cp .env.example .env               # puis remplir FLASK_SECRET_KEY
+cp .env.example .env               # puis remplir FLASK_SECRET_KEY ; COOKIE_SECURE=0 en local
+python scripts/set_password.py     # identifiant + mot de passe (base data/check-trade.db)
 flask --app app run --debug        # http://127.0.0.1:5000
 ```
 
@@ -119,8 +122,8 @@ Avec Docker (comme en prod) :
 docker compose up --build
 ```
 
-> Une **base de test** (`CHECKTRADE_DB=data/test.db`, fausses transactions générées) servira aux
-> essais et aux captures d'écran, pour ne jamais toucher à la vraie base. 🔜
+> `CHECKTRADE_DB=data/test.db` fait tourner l'appli sur une autre base. Les tests utilisent
+> toujours une base temporaire. Un générateur de fausses transactions reste à faire 🔜.
 
 ---
 
@@ -130,7 +133,9 @@ Même principe que Neuf Mètres :
 
 1. `git push` sur `main` → workflow **« Deploy to VPS »** (`.github/workflows/deploy.yml`).
 2. Le workflow se connecte en SSH au VPS (secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT`),
-   fait `git reset --hard origin/main` dans `/opt/check-trade`, puis `docker compose build && up -d`.
+   copie la base (`scripts/backup_db.py` → `data/backups/`, 10 dernières), fait
+   `git reset --hard origin/main` dans `/opt/check-trade`, `docker compose build --pull && up -d`,
+   puis attend que `/api/health` réponde (sinon le workflow échoue → e-mail GitHub).
 3. nginx (`deploy/nginx-check-trade.conf`) sert le site en HTTPS (`deploy/setup-https.sh`, Certbot).
 
 Premier déploiement : `deploy/bootstrap-vps.sh` (une fois, en root).
@@ -139,18 +144,18 @@ Workflows prévus (détail dans [exploitation-securite.md](exploitation-securite
 
 | Workflow | Rôle | État |
 |---|---|---|
-| Deploy to VPS | déploiement sur push `main` | ✅ (à enrichir : version, concurrence, nginx) |
-| Tests | pytest + build image + démarrage + pages en 200, sur chaque branche | 🔜 |
-| Santé du VPS | ping `/api/health` toutes les X min, notification si KO | 🔜 |
+| Deploy to VPS | push `main` : sauvegarde locale, build, démarrage, contrôle de santé, un seul à la fois | ✅ |
+| Tests | pytest + build image + démarrage + pages en 200/401, sur chaque branche | ✅ |
+| Santé du VPS | `/api/health` en HTTPS toutes les 30 min, échec → e-mail GitHub (actif quand la variable `SITE_URL` existe) | ✅ |
+| Dependabot | propositions de mises à jour pip / Docker / Actions | ✅ |
 | Sauvegarde | dump SQLite chiffré hors VPS, test de restauration | 🔜 |
-| Configurer les secrets | pose `TOTP`, `VAPID`, `BACKUP_KEY`… dans `.env` du VPS | 🔜 |
+| Configurer les secrets | pose `VAPID`, `BACKUP_KEY`… dans `.env` du VPS | 🔜 |
 | Retour arrière | redéployer un tag `vX.Y.Z` | 🔜 |
-| Mises à jour | Dependabot (Python, Docker, Actions) | 🔜 |
 
 ### Versionner les déploiements
 
-- Chaque image porte `APP_VERSION` (commit court) + titre du commit → affichés dans l'appli et dans
-  la notification « Serveur démarré ».
+- Chaque image porte `APP_VERSION` (commit court) + titre du commit → visible dans `/api/health`
+  (et plus tard dans la notification « Serveur démarré »).
 - Les versions stables sont **taguées** `vX.Y.Z` ; le workflow « Retour arrière » redéploie un tag.
 
 ---
@@ -161,7 +166,9 @@ Workflows prévus (détail dans [exploitation-securite.md](exploitation-securite
 |---|---|---|
 | Transactions, catégories, règles | `data/check-trade.db` (SQLite) | ❌ jamais |
 | Règles de catégories par défaut | `data/cathegorie.json` (graine initiale) | ✅ (pas de montant) |
-| Secrets (`FLASK_SECRET_KEY`, TOTP, VAPID, `BACKUP_KEY`) | `.env` du VPS (`chmod 600`) | ❌ jamais |
+| Identifiant + mot de passe (haché) | table `kv` de la base | ❌ jamais |
+| Secrets (`FLASK_SECRET_KEY`, VAPID, `BACKUP_KEY`) | `.env` du VPS (`chmod 600`) | ❌ jamais |
+| Copies locales de la base | `data/backups/` (10 dernières, faites à chaque déploiement) | ❌ jamais |
 | Relevés PDF | uploadés, non conservés (ou `data/imports/`) | ❌ jamais |
 | Logs | `logs/` (rotation) | ❌ |
 
@@ -183,9 +190,8 @@ Schéma et migration depuis le CSV chiffré : [donnees-sqlite.md](donnees-sqlite
 | [analyse-depenses.md](analyse-depenses.md) | catégories, écrans d'analyse, « ce qui augmente », Belfius, récurrents |
 | [application-smartphone.md](application-smartphone.md) | PWA, `/installer`, notifications push |
 | [connecteur-ia.md](connecteur-ia.md) | serveur MCP : outils, sécurité, aide au classement |
-| [exploitation-securite.md](exploitation-securite.md) | Docker, GitHub Actions, VPS, 2FA, sauvegardes, surveillance |
+| [exploitation-securite.md](exploitation-securite.md) | Docker, GitHub Actions, VPS, connexion, sauvegardes, surveillance |
 | [SECURITY_NOTES.md](SECURITY_NOTES.md) | modèle de menace de la synchro Trade Republic (`pytr`) |
-| `ARCHITECTURE.md`, `README_MVC.md` | historiques (refacto MVC) — à fusionner / supprimer, voir TODO |
 
 ---
 

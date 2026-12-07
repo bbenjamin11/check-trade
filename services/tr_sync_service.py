@@ -8,12 +8,12 @@ Flow :
        - Appelle initiate_weblogin() -> envoie un push a l'app TR mobile
        - Retourne l'instance + le delai avant expiration du code
 
-    2. complete_and_sync(api, code, csv_path, user_known_merchants)
-        - Appelle complete_weblogin(code) -> session WebSocket pretе
-        - Pull la timeline complete via WebSocket (asyncio)
-        - Convertit au format Releve.csv
-        - Fusionne dans csv_path
-        - Retourne SyncResult
+    2. complete_and_sync(api, code, existing_rows, user_known_merchants)
+        - Appelle complete_weblogin(code) -> session WebSocket prete
+        - Pull la timeline via WebSocket (asyncio)
+        - Convertit en lignes (format parser.COLNAMES)
+        - Fusionne avec existing_rows sans doublon
+        - Retourne SyncResult (SyncResult.rows = lignes a enregistrer en base)
 
 ZERO PERSISTANCE des creds. L'instance pytr vit en RAM le temps des 2 requetes.
 """
@@ -54,6 +54,8 @@ class SyncResult:
     debug_parsed_rows: int = 0
     debug_dropped: int = 0
     debug_drop_reasons: Optional[dict] = None
+    # Lignes fusionnees (existantes + nouvelles), a enregistrer en base par l'appelant.
+    rows: Optional[list] = None
 
 
 @dataclass
@@ -107,7 +109,7 @@ class TRSyncService:
         self,
         api,
         verify_code: str,
-        csv_path: Path,
+        existing_rows: list,
         user_known_merchants: Optional[dict] = None,
         not_before_iso: Optional[str] = None,
         debug_csv_dir: Optional[Path] = None,
@@ -167,34 +169,10 @@ class TRSyncService:
                 reason = reason or "unknown"
                 drop_reasons[reason] = drop_reasons.get(reason, 0) + 1
 
-        from parser import (
-            ecrire_csv,
-            lire_releve_csv,
-            _normalize_row_width,
-            _DedupTracker,
-            _date_sort_key,
-            reappliquer_categories_csv,
-        )
+        from parser import merge_rows, recategorize_rows
 
-        existing = [_normalize_row_width(r) for r in lire_releve_csv(csv_path)]
-        tracker = _DedupTracker()
-        for r in existing:
-            tracker.add(r)
-
-        added = 0
-        skipped = 0
-        for row in new_rows:
-            row = _normalize_row_width(row)
-            if tracker.is_duplicate(row):
-                skipped += 1
-                continue
-            tracker.add(row)
-            existing.append(row)
-            added += 1
-
-        existing.sort(key=_date_sort_key)
-        ecrire_csv(existing, csv_path)
-        reappliquer_categories_csv(csv_path, user_known_merchants=user_known_merchants)
+        existing, added, skipped = merge_rows(existing_rows, new_rows)
+        existing = recategorize_rows(existing, user_known_merchants=user_known_merchants)
 
         logger.info(
             "TR sync done : +%d, %d doublons, total=%d, portfolio=%d | "
@@ -228,6 +206,7 @@ class TRSyncService:
             added=added,
             skipped=skipped,
             total=len(existing),
+            rows=existing,
             portfolio_lines=portfolio_count,
             latest_event_iso=latest_iso,
             was_full_sync=(not_before_iso is None),

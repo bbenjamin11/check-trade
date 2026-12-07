@@ -5,22 +5,39 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Un déploiement à la fois (deux merges d'affilée ne se marchent pas dessus).
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT }}
+          command_timeout: 20m
           script: |
             set -e
             cd /opt/check-trade
+            # Copie de la base AVANT le nouveau code (migrations de schéma au démarrage).
+            # Échoue sans gravité au tout premier déploiement (pas encore de base / de script).
+            docker compose exec -T app python scripts/backup_db.py || echo "Pas de sauvegarde locale (premier déploiement ?)"
             git fetch origin main
             git reset --hard origin/main
-            docker compose build
+            export APP_VERSION="$(git rev-parse --short HEAD)" APP_VERSION_SUBJECT="$(git log -1 --format=%s)"
+            docker compose build --pull
             docker compose up -d --remove-orphans
+            # L'appli doit répondre dans les 60 s, sinon le workflow échoue (e-mail GitHub).
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:5000/api/health; then echo; echo "OK version $APP_VERSION"; break; fi
+              if [ "$i" = 30 ]; then echo "L'appli ne répond pas"; docker compose logs --tail 50 app; exit 1; fi
+              sleep 2
+            done
             docker image prune -f
+            docker builder prune -f --filter "until=72h"

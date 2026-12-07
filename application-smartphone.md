@@ -33,9 +33,9 @@ valide, service worker avec gestionnaire `fetch`.
 ### Sécurité de la PWA
 
 - Le service worker ne met **aucune donnée financière** en cache : seulement le « squelette ».
-- Session : cookie `Secure; HttpOnly; SameSite=Lax`, durée longue (30 jours) **sur un appareil
-  déclaré de confiance** après mot de passe + TOTP ; sinon session courte.
-- Déconnexion à distance : page Réglages → « Appareils connectés » → révoquer.
+- Session : cookie `Secure; HttpOnly; SameSite=Lax`, 30 jours (✅ en place). Identifiant et mot de
+  passe enregistrés par le gestionnaire de mots de passe de Chrome.
+- Tout déconnecter : changer le mot de passe (`scripts/set_password.py`) invalide toutes les sessions.
 
 ## 3. Page `/installer`
 
@@ -74,7 +74,7 @@ La page `/installer` est **publique** (pas de données), le reste du site exige 
 | **Déploiement réussi** | l'appli démarre avec un `APP_VERSION` différent du précédent | au démarrage (`notify/startup.py`) |
 | **Serveur démarré** | redémarrage sans nouvelle version (crash, reboot VPS) | au démarrage |
 | **Serveur indisponible** | `/api/health` ne répond pas | workflow « Santé du VPS » (GitHub Actions, de l'extérieur) — mais il ne peut pas pousser si l'appli est morte → **e-mail GitHub** (échec du workflow) ou ntfy, voir §5 |
-| **3 connexions ratées** | 3 échecs mot de passe / TOTP consécutifs (fenêtre 15 min) | `services/auth_service.py` |
+| **3 connexions ratées** | 3 échecs de mot de passe consécutifs (fenêtre 15 min) | `services/auth_service.py` |
 | **Nouvel appareil connecté** | connexion réussie depuis un appareil inconnu | auth |
 | **Budget dépassé** | catégorie ≥ 100 % (et 80 %) du budget du mois | après chaque import |
 | **Bilan mensuel** | le 1er du mois | cron |

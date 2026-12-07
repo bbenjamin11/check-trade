@@ -7,6 +7,7 @@ Sépare l'infrastructure web des contrôleurs métier
 import logging
 import os
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 # Forcer UTF-8 sur stdout/stderr (corrige les UnicodeEncodeError sur Windows cp1252)
@@ -43,6 +44,21 @@ app = Flask(__name__,
 app.secret_key = os.getenv("FLASK_SECRET_KEY") or os.urandom(32).hex()
 if not os.getenv("FLASK_SECRET_KEY"):
     logger.warning("FLASK_SECRET_KEY absent du .env — les sessions expirent au redémarrage.")
+
+# Session de connexion : 30 jours, cookie HTTPS uniquement (COOKIE_SECURE=0 en local http).
+app.config.update(
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+    SESSION_COOKIE_NAME="checktrade_session",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "1") != "0",
+    MAX_CONTENT_LENGTH=5 * 1024 * 1024,
+)
+
+# Base SQLite (data/check-trade.db ou CHECKTRADE_DB) : créée / migrée au démarrage.
+from db.connection import init_app as init_db
+
+init_db(app)
 
 # Import et enregistrement des routes
 from controllers.api_controller import api_bp

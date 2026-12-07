@@ -100,8 +100,8 @@ les dépenses « carte » de Trade Republic.
 
 | Étape | Détail |
 |---|---|
-| Source | export **CSV** de Belfius Direct Net si disponible (bien plus fiable que le PDF) ; sinon PDF de relevé |
-| Parseur | `models/parsers/belfius_csv_parser.py` (+ PDF si besoin), même interface que le parseur TR |
+| Source | **PDF de relevé uniquement** (Belfius ne propose pas d'export CSV) |
+| Import | 1) **Claude lit le PDF et l'envoie via MCP** (`import_transactions`, contrôle du solde final) — recommandé pour démarrer ; 2) parseur PDF dans l'appli si l'import devient régulier — [connecteur-ia.md](connecteur-ia.md) §4 bis |
 | Compte | `accounts.code = 'belfius'`, chaque ligne porte son `account_id` |
 | Virements entre comptes | Belfius → TR (ou l'inverse) = `status 'interne'`, détectés par montant + date ± 2 jours |
 | Catégories | prêts, énergie, assurances, télécom… (catégories « fixes » à ajouter) |

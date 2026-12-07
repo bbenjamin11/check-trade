@@ -17,6 +17,5 @@ __pycache__/
 *.csv
 *.log
 *.md
-codex.json
 docker-compose.yml
 Dockerfile

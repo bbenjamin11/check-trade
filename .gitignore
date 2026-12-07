@@ -219,3 +219,10 @@ app.log
 
 # Etat de la sync incrementale (timestamp seulement, mais propre a chaque user)
 data/users/**/last_tr_sync.json
+
+# Base SQLite et copies (données perso : jamais dans Git)
+data/*.db
+data/*.db-*
+data/backups/
+data/imports/
+data/users/

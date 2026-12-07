@@ -599,7 +599,7 @@
       font-weight: 500;
     }
 
-    /* ── Code PIN (.env PIN_APP) ── */
+    /* ── Écran de connexion ── */
     .pin-overlay {
       position: fixed;
       inset: 0;
@@ -789,14 +789,15 @@
 
 <div id="pin-overlay" class="pin-overlay" aria-hidden="true">
   <div class="pin-card" role="dialog" aria-labelledby="pin-title">
-    <div id="pin-checking">Vérification du code d’accès…</div>
-    <div id="pin-form-wrap" style="display:none">
-      <h2 id="pin-title">Code d’accès</h2>
-      <input type="text" id="pin-user-input" placeholder="Utilisateur (ex: alice)" autocomplete="username" />
-      <input type="password" id="pin-input" autocomplete="current-password" />
+    <div id="pin-checking">Vérification de la session…</div>
+    <form id="pin-form-wrap" style="display:none" autocomplete="on">
+      <h2 id="pin-title">Connexion</h2>
+      <input type="text" id="pin-user-input" name="username" placeholder="Identifiant" autocomplete="username" required />
+      <input type="password" id="pin-input" name="password" placeholder="Mot de passe" autocomplete="current-password" required />
+      <input type="text" name="website" id="login-website" tabindex="-1" autocomplete="off" style="display:none" aria-hidden="true" />
       <p id="pin-error"></p>
-      <button type="button" id="pin-submit">Valider</button>
-    </div>
+      <button type="submit" id="pin-submit">Se connecter</button>
+    </form>
   </div>
 </div>
 
@@ -2253,15 +2254,14 @@ async function boot() {
   try {
     const r = await apiFetch("/api/auth/status");
     const j = await r.json().catch(() => ({}));
-    if (!j.pin_required) {
-      await loadReleveFromServer();
-      return;
-    }
     if (j.authenticated) {
       await loadReleveFromServer();
       return;
     }
     showPinOverlay("form");
+    if (j.configured === false) {
+      $("pin-error").textContent = "Aucun compte configuré : lance scripts/set_password.py sur le serveur.";
+    }
   } catch (e) {
     showPinOverlay("checking");
     $("pin-form-wrap").style.display = "none";
@@ -2613,17 +2613,21 @@ $("tr-sync-form-2").addEventListener("submit", async (e) => {
   }
 });
 
-$("pin-submit").addEventListener("click", async () => {
+// Vrai <form> + autocomplete username/current-password : Chrome propose d'enregistrer
+// l'identifiant et le mot de passe (gestionnaire de mots de passe Google).
+$("pin-form-wrap").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
   const btn = $("pin-submit");
   btn.disabled = true;
   $("pin-error").textContent = "";
   try {
-    const r = await apiFetch("/api/auth/pin", {
+    const r = await apiFetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        user: $("pin-user-input").value,
-        pin: $("pin-input").value
+        username: $("pin-user-input").value,
+        password: $("pin-input").value,
+        website: $("login-website").value
       })
     });
     const d = await r.json().catch(() => ({}));
@@ -2639,13 +2643,6 @@ $("pin-submit").addEventListener("click", async () => {
   } finally {
     btn.disabled = false;
   }
-});
-
-$("pin-input").addEventListener("keydown", e => {
-  if (e.key === "Enter") $("pin-submit").click();
-});
-$("pin-user-input").addEventListener("keydown", e => {
-  if (e.key === "Enter") $("pin-input").focus();
 });
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -2677,6 +2674,7 @@ async function updateTransactionStatus(row, newStatus) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        id: row.ID || "",
         tr_id: row.TR_ID || "",
         date: row.DATE || "",
         type: row.TYPE || "",

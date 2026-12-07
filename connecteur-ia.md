@@ -15,7 +15,7 @@ Liens : [README.md](README.md) · [TODO.md](TODO.md) · [analyse-depenses.md](an
 
 1. Claude → Réglages → Connecteurs → **Ajouter un connecteur personnalisé** →
    `https://trade-bernotti.duckdns.org/mcp`.
-2. La page de connexion de Check Trade s'ouvre (mot de passe + code TOTP), puis **« Autoriser Claude ? »**
+2. La page de connexion de Check Trade s'ouvre (identifiant + mot de passe), puis **« Autoriser Claude ? »**
    avec la liste de ce qu'il pourra lire / modifier.
 3. Claude Code : `claude mcp add --transport http check-trade https://trade-bernotti.duckdns.org/mcp`.
 4. Révoquer : Réglages → Connexions IA → « Retirer l'accès ».
@@ -58,6 +58,7 @@ réponses, centimes en base.
 | `set_transaction_category` | classe **une** ligne (sans règle) | — |
 | `set_transaction_status` | `annulee` / `interne` / `active` | — |
 | `add_note` | note libre sur une transaction | — |
+| `import_transactions` | ajoute des lignes lues par Claude dans un relevé (Belfius PDF) : compte, date, montant, libellé, contrepartie | `dry_run: true` par défaut : renvoie les doublons détectés, les totaux et le solde final pour comparaison avec le relevé ; je valide avant l'import réel. Lignes marquées `source = 'mcp'` (annulables par import) |
 
 Pas d'outil de suppression, pas d'outil qui touche à Trade Republic (la synchro reste manuelle, dans
 l'appli, à cause du 2FA TR).
@@ -71,7 +72,7 @@ Claude a classé (« annuler les classements MCP d'aujourd'hui » dans la page Q
 | Point | Règle |
 |---|---|
 | Authentification | **OAuth 2.1** avec PKCE, serveur d'autorisation = l'appli elle-même (comme Neuf Mètres) ; découverte `/.well-known/oauth-protected-resource` et `/.well-known/oauth-authorization-server` ; enregistrement dynamique des clients |
-| Consentement | écran « Autoriser ? » après **mot de passe + TOTP** ; portée affichée : `read` et `write:categories` |
+| Consentement | écran « Autoriser ? » après **identifiant + mot de passe** ; portées affichées : `read`, `write:categories`, `write:import` |
 | Jetons | accès court (1 h), rafraîchissement 30 j, stockés **hachés** ; révocables |
 | Portées | un client peut être limité à `read` (lecture seule) |
 | Données envoyées | les réponses partent chez Anthropic (Claude) : c'est le prix du connecteur. Pas d'IBAN, pas d'identifiant TR dans la base, donc rien de tel ne peut sortir |
@@ -97,6 +98,22 @@ Déroulé type :
 Option plus tard (pas au début) : une suggestion automatique **dans l'appli** (sans Claude) basée sur
 les règles existantes (marchands proches, mots-clés) — sans IA externe.
 
+## 4 bis. Import d'un relevé Belfius par Claude
+
+Belfius ne propose **que des PDF**. Deux voies, pas exclusives :
+
+1. **Parseur dans l'appli** (`parsers/belfius_pdf.py`) : déterministe, mais il faut caler les
+   positions du PDF Belfius (comme pour TR) et le maintenir si Belfius change sa mise en page.
+2. **Claude lit le PDF** (pièce jointe dans la conversation) et appelle `import_transactions` :
+   - Claude extrait les lignes et les **classe au passage** (il connaît mes règles via `list_categories`) ;
+   - `dry_run` d'abord : nombre de lignes, doublons, **total et solde final à comparer avec le bas du
+     relevé** — si ça ne colle pas, rien n'est importé ;
+   - je valide, il importe ; l'import a un identifiant (table `imports`) pour l'annuler en bloc.
+
+Recommandation : commencer par **la voie 2** (aucun code de parsing, utile tout de suite pour les
+quelques relevés à rattraper) et n'écrire le parseur que si l'import devient mensuel et fastidieux.
+Le contrôle du solde final rend la voie 2 fiable malgré l'extraction par IA.
+
 ## 5. Structure du code
 
 ```
@@ -116,7 +133,7 @@ Règles : description d'outil en anglais avec un exemple, schéma JSON avec
 
 ## 6. Critères pour dire « ça marche »
 
-- [ ] Ajout du connecteur dans claude.ai depuis mon téléphone, connexion avec TOTP
+- [ ] Ajout du connecteur dans claude.ai depuis mon téléphone, connexion avec mon mot de passe
 - [ ] « Qu'est-ce qui a augmenté ce mois-ci ? » → réponse avec les mêmes chiffres que l'écran
 - [ ] Session de classement : 20 marchands classés en < 5 min, tous visibles dans `mcp_audit`
 - [ ] Révocation : Claude perd l'accès immédiatement

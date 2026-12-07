@@ -1,13 +1,13 @@
 # Données : du CSV chiffré à SQLite, et passage en mono-utilisateur
 
-État au **07/12/2026** : **plan**, rien n'est codé. Ce document explique pourquoi on change, le
-schéma cible, et comment migrer sans perdre une ligne.
+État au **07/12/2026** : **codé et testé** (`db/`, `scripts/migrate_csv_to_sqlite.py`,
+`tests/test_repository.py`, `tests/test_migration.py`). Reste à **lancer la migration sur le VPS** (§4).
 
 Liens : [README.md](README.md) · [TODO.md](TODO.md) · [exploitation-securite.md](exploitation-securite.md)
 
 ---
 
-## 1. Aujourd'hui
+## 1. Avant
 
 | Fichier | Contenu | Format |
 |---|---|---|
@@ -17,176 +17,99 @@ Liens : [README.md](README.md) · [TODO.md](TODO.md) · [exploitation-securite.m
 | `data/users/<user>/tr_balance.json` | solde espèces TR | JSON clair |
 | `data/cathegorie.json` | règles par défaut (154 marchands, 23 catégories, ordre de priorité) | JSON clair, dans Git |
 
-Colonnes du CSV (`parser.COLNAMES`) : `DATE, TYPE, MONEY IN, MONEY OUT, BALANCE, DESCRIPTION,
-MERCHANT, CATEGORY, TR_ID, STATUS`.
-
-### Problèmes
-
-- **Le PIN est la clé** : PIN perdu = données perdues ; impossible d'ouvrir le fichier dans Excel,
-  dans un script, ou de laisser Claude le contrôler sans le PIN.
-- **Tout le fichier est relu / réécrit** à chaque modification (déchiffrer → modifier → rechiffrer).
-- **Pas de requêtes** : chaque analyse (par mois, par catégorie, par marchand) est recodée en Python.
-- **Multi-utilisateur inutile** : `data/users/<user>/`, `sanitize_user_id`, sessions par utilisateur…
-  pour une seule personne.
-- Les montants sont des **chaînes** (`"1.234,56 €"`), reparsées partout (`parseEur`).
+Problèmes : PIN perdu = données perdues ; impossible d'ouvrir le fichier ailleurs (Excel, script,
+Claude) ; tout le fichier relu / rechiffré à chaque modification ; aucune requête ; un système
+multi-utilisateur pour une seule personne ; montants en texte (`"€1,234.56"`) reparsés partout.
 
 ## 2. Décisions
 
 | Décision | Choix | Pourquoi |
 |---|---|---|
-| Stockage | **un fichier SQLite** `data/check-trade.db`, mode WAL | une seule base, SQL, outils standards, comme Neuf Mètres |
-| Chiffrement au repos | **non** (en clair sur le VPS) | données personnelles mais pas critiques ; la protection est l'accès (2FA + HTTPS + VPS) et des **sauvegardes chiffrées** |
-| Utilisateurs | **un seul** (moi). Plus de `user_id` dans le schéma | simplicité |
-| Tests | base séparée `data/test.db` (variable `CHECKTRADE_DB`) + générateur de fausses données | ne jamais toucher la vraie base en test |
-| Montants | **entiers en centimes** (`amount_cents`, négatif = dépense) | pas d'erreurs d'arrondi, sommes SQL directes |
-| Dates | ISO `YYYY-MM-DD` (texte) | tri et `strftime` SQLite |
-| Migrations | `db/migrations.py`, numérotées, `PRAGMA user_version` | même mécanisme que Neuf Mètres ; on ne modifie jamais une migration passée |
-| Excel | export `.xlsx` / `.csv` à la demande (bouton + outil MCP) | Excel n'écrit pas dans la base : une seule source de vérité |
+| Stockage | **un fichier SQLite** `data/check-trade.db` (variable `CHECKTRADE_DB` pour en changer), mode WAL | une base, du SQL, des outils standards, comme Neuf Mètres |
+| Chiffrement au repos | **non** | données personnelles mais pas critiques ; protection = accès (mot de passe + HTTPS + VPS) et sauvegardes chiffrées hors VPS (phase 7) |
+| Utilisateurs | **un seul** ; plus de `user_id` | simplicité |
+| Montants | **centimes entiers** `amount_cents` (négatif = sortie) | sommes SQL exactes |
+| Dates | ISO `YYYY-MM-DD` | tri et `strftime` |
+| Catégorie | **texte** (nom de la catégorie) sur la transaction | les catégories restent définies dans `cathegorie.json` ; une table `categories` viendra avec les budgets |
+| Migrations | `db/migrations.py`, `PRAGMA user_version`, appliquées au démarrage | on ajoute, on ne modifie jamais une migration livrée |
+| Front | inchangé : `/api/load_releve` renvoie toujours le CSV (`parser.COLNAMES` + colonne `ID`) | le stockage a changé sans réécrire l'interface |
+| Excel | `/api/export.csv` (`;`, UTF-8 avec BOM) | Excel lit, n'écrit pas : une seule source de vérité |
 
 > **Ce qu'on accepte en passant en clair** : quelqu'un qui obtient un accès root au VPS, ou une copie
-> de son disque, lit les transactions. C'est acceptable ici (pas de secret bancaire dans la base : ni
-> IBAN complet, ni identifiant TR). Les sauvegardes, elles, **quittent** le VPS : elles sont chiffrées.
+> de son disque, lit les transactions. Acceptable ici : ni IBAN complet ni identifiant TR dans la base.
 
-## 3. Schéma cible (v1)
+## 3. Schéma (migration 1)
 
-```sql
--- Comptes : Trade Republic, Belfius (phase 2), espèces…
-CREATE TABLE accounts (
-  id          INTEGER PRIMARY KEY,
-  code        TEXT NOT NULL UNIQUE,        -- 'tr', 'belfius'
-  label       TEXT NOT NULL,               -- 'Trade Republic'
-  currency    TEXT NOT NULL DEFAULT 'EUR'
-);
+| Table | Rôle |
+|---|---|
+| `accounts` | comptes (`tr` = Trade Republic ; `belfius` viendra) |
+| `transactions` | une ligne par mouvement : `date`, `type`, `amount_cents`, `balance_cents`, `description`, `merchant`, `category`, `status` (`''` jamais évalué, `active` confirmée, `annulee`, `interne`), `external_id` (TR_ID, `UNIQUE` par compte), `source` (`tr_sync`, `pdf`, `manual`, `migration`), `note` |
+| `merchant_rules` | **mes** règles marchand (MAJUSCULES) → catégorie, prioritaires sur `cathegorie.json` |
+| `kv` | petits états : `tr.last_sync`, `tr.balance`, `auth.username`, `auth.password_hash` |
+| `imports` | historique des imports (source, lignes ajoutées / ignorées) |
+| vues `v_transactions`, `v_expenses`, `v_monthly_by_category` | lecture directe (DB Browser, Claude, futures pages d'analyse) |
 
-CREATE TABLE categories (
-  id          INTEGER PRIMARY KEY,
-  name        TEXT NOT NULL UNIQUE,        -- '🛒 Alimentation / Courses'
-  priority    INTEGER NOT NULL DEFAULT 100,
-  is_expense  INTEGER NOT NULL DEFAULT 1,  -- 0 = virement interne / non-dépense
-  budget_cents INTEGER                     -- budget mensuel optionnel
-);
+Le SQL exact est dans [`db/migrations.py`](db/migrations.py).
 
--- Règles marchand → catégorie (remplace known_merchants + cathegorie.json)
-CREATE TABLE merchant_rules (
-  id          INTEGER PRIMARY KEY,
-  pattern     TEXT NOT NULL UNIQUE,        -- 'AMAZON', 'MOLLIE *DREAMBABY'
-  match_type  TEXT NOT NULL DEFAULT 'contains',  -- contains | exact | regex
-  category_id INTEGER NOT NULL REFERENCES categories(id),
-  source      TEXT NOT NULL DEFAULT 'manual',    -- seed | manual | mcp
-  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE transactions (
-  id            INTEGER PRIMARY KEY,
-  account_id    INTEGER NOT NULL REFERENCES accounts(id),
-  date          TEXT NOT NULL,             -- '2026-11-28'
-  type          TEXT,                      -- 'Card Transaction', 'Transfer'…
-  amount_cents  INTEGER NOT NULL,          -- -1299 = dépense de 12,99 €
-  balance_cents INTEGER,
-  description   TEXT NOT NULL,             -- texte brut de la banque
-  merchant      TEXT,                      -- normalisé
-  category_id   INTEGER REFERENCES categories(id),
-  category_source TEXT,                    -- rule | manual | mcp | none
-  status        TEXT NOT NULL DEFAULT 'active',  -- active | annulee | interne
-  external_id   TEXT,                      -- TR_ID, ou id Belfius
-  source        TEXT NOT NULL,             -- tr_sync | pdf | csv | manual
-  note          TEXT,
-  imported_at   TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE (account_id, external_id)
-);
-CREATE INDEX tx_date      ON transactions(date);
-CREATE INDEX tx_category  ON transactions(category_id);
-CREATE INDEX tx_merchant  ON transactions(merchant);
-
--- Petits états clé/valeur : dernier sync TR, solde TR…
-CREATE TABLE kv (
-  key        TEXT PRIMARY KEY,
-  value      TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
--- Historique des imports (pour savoir d'où vient une ligne et annuler un import raté)
-CREATE TABLE imports (
-  id          INTEGER PRIMARY KEY,
-  source      TEXT NOT NULL,     -- tr_sync | pdf | belfius_csv…
-  started_at  TEXT NOT NULL,
-  rows_added  INTEGER, rows_skipped INTEGER,
-  detail      TEXT
-);
-```
-
-Tables ajoutées plus tard par les autres chantiers (chacune dans sa migration) :
-
-- `auth_attempts`, `auth_devices` — connexion + 2FA ([exploitation-securite.md](exploitation-securite.md))
-- `push_subscriptions`, `notifications_log` — PWA ([application-smartphone.md](application-smartphone.md))
-- `mcp_clients`, `mcp_tokens`, `mcp_audit` — connecteur IA ([connecteur-ia.md](connecteur-ia.md))
-- `recurring` — dépenses récurrentes Belfius ([analyse-depenses.md](analyse-depenses.md))
-
-### Dédoublonnage
-
-- Ligne avec `external_id` (TR_ID) → `UNIQUE (account_id, external_id)`, `INSERT … ON CONFLICT DO NOTHING`.
-- Ligne sans identifiant (PDF) → clé de contenu (date + montant + description normalisée) comme
-  aujourd'hui (`parser._content_key`) ; une ligne PDF déjà présente via la synchro est ignorée.
-
-### Vues utiles (lecture seule, pour Excel / Claude / l'appli)
+Exemple, dépenses par catégorie et par mois :
 
 ```sql
-CREATE VIEW v_expenses AS
-SELECT t.*, c.name AS category, substr(t.date,1,7) AS month
-FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-WHERE t.status = 'active' AND t.amount_cents < 0 AND COALESCE(c.is_expense,1) = 1;
-
-CREATE VIEW v_monthly_by_category AS
-SELECT month, category, -SUM(amount_cents)/100.0 AS total_eur, COUNT(*) AS n
-FROM v_expenses GROUP BY month, category;
+SELECT month, category, total_eur FROM v_monthly_by_category
+WHERE month >= '2026-01' ORDER BY month, total_eur DESC;
 ```
 
-## 4. Migration depuis le CSV chiffré
+### Comment le code s'en sert
 
-Script **une seule fois** : `scripts/migrate_csv_to_sqlite.py` (à écrire).
+Le code métier (`parser.py`) travaille sur des **lignes** au format `COLNAMES`
+(`DATE … TR_ID, STATUS, ID`). `db/repository.py` convertit :
 
-1. Arrêter l'appli (`docker compose stop app`) et **copier** `data/` (`cp -a data data.bak-AAAAMMJJ`).
-2. Lancer le script avec le PIN (demandé au clavier, jamais en argument ni en variable d'environnement) :
-   ```bash
-   docker compose run --rm app python scripts/migrate_csv_to_sqlite.py --user <mon_user>
-   ```
-3. Le script :
-   - déchiffre `data/users/<user>/Releve.csv` (réutilise `AuthService.decrypt_csv_bytes`) ;
-   - crée la base, applique les migrations ;
-   - importe `cathegorie.json` (catégories + règles `source='seed'`), puis `known_merchants.json`
-     (règles `source='manual'`, prioritaires) ;
-   - importe chaque ligne : montants → centimes, dates → ISO, `TR_ID` → `external_id`, `STATUS` gardé ;
-   - importe `last_tr_sync.json` et `tr_balance.json` dans `kv` ;
-   - **contrôle** : nombre de lignes, somme des entrées, somme des sorties, solde final — identiques
-     entre CSV et base, sinon arrêt sans rien écrire.
-4. Redémarrer l'appli sur SQLite, vérifier les totaux à l'écran.
-5. Après 2-3 semaines sans souci : supprimer `data/users/` et `data.bak-*` (et le code de
-   chiffrement CSV).
+- `load_rows()` : base → lignes (avec `ID`) ;
+- `save_rows(rows)` : ligne avec `ID` → mise à jour si changée ; sans `ID` → insertion (ignorée si
+  son TR_ID existe) ; **aucune suppression** sauf `allow_delete=True` (nettoyage des doublons).
 
-`scripts/export_plain_csv.py` existe déjà (export du CSV déchiffré) : il peut servir de première
-étape ou de vérification croisée.
+### Doublons
 
-## 5. Contrôle qualité des données
+- Ligne avec TR_ID → jamais deux fois (`UNIQUE (account_id, external_id)` + `_DedupTracker`).
+- Ligne sans TR_ID (PDF) → clé de contenu **normalisée** : date ISO + type + montants en centimes +
+  description. Un même achat lu dans le PDF (`€1,234.56`) et reçu par la synchro (`€1234,56`) est
+  donc reconnu.
 
-Maintenant que les données sont lisibles, l'appli (et Claude via MCP) peut signaler :
+## 4. Migration depuis le CSV chiffré (à faire une fois, sur le VPS)
+
+Le script `scripts/migrate_csv_to_sqlite.py` demande **ton ancien PIN au clavier** (rien n'est stocké
+ni journalisé), déchiffre, contrôle, importe, puis **relit la base et compare** (nombre de lignes,
+total des entrées / sorties). Écart → import annulé. Les anciens fichiers ne sont pas touchés.
+
+```bash
+ssh vps-bernotti
+cd /opt/check-trade
+cp -a data ~/check-trade-data-avant-sqlite            # copie de sécurité
+docker compose exec app python scripts/migrate_csv_to_sqlite.py --dry-run
+docker compose exec app python scripts/migrate_csv_to_sqlite.py
+docker compose exec app python scripts/set_password.py
+```
+
+1. `--dry-run` : affiche le nombre de lignes, les totaux par année et les éventuels problèmes, sans
+   rien écrire. Comparer avec ce que montrait l'ancienne version.
+2. Sans `--dry-run` : import réel. `--user <nom>` si plusieurs dossiers `data/users/*`. `--force`
+   pour recommencer (remplace les transactions déjà en base).
+3. `set_password.py` : identifiant + mot de passe du site.
+4. Se connecter, vérifier les totaux à l'écran.
+5. Après 2-3 semaines sans souci : supprimer `data/users/` et `~/check-trade-data-avant-sqlite`.
+
+Avertissements possibles (non bloquants) : ligne avec entrée **et** sortie (seul le net est gardé),
+TR_ID en double dans l'ancien CSV (un seul exemplaire gardé). Bloquant : date illisible → rien n'est
+écrit, le script liste les lignes.
+
+## 5. Contrôle qualité des données (à faire, phase 4)
 
 | Contrôle | Règle |
 |---|---|
-| Non classé | `category_id IS NULL` ou catégorie « ❓ Divers » |
-| Doublon probable | même jour, même montant, même marchand, `external_id` différent ou absent |
-| Solde incohérent | `balance` précédent + montant ≠ `balance` (lignes TR qui en ont un) |
-| Marchand mal normalisé | plusieurs `merchant` proches (`AMZN MKTP`, `AMAZON.FR`…) |
-| Trou de synchro | aucune transaction depuis > N jours alors que j'utilise la carte |
+| Non classé | catégorie vide ou « ❓ Divers » |
+| Doublon probable | même jour, même montant, même marchand, TR_ID différent ou absent |
+| Solde incohérent | solde précédent + montant ≠ solde (lignes PDF qui en ont un) |
+| Marchand mal normalisé | variantes proches (`AMZN MKTP`, `AMAZON.FR`…) |
+| Trou de synchro | aucune transaction depuis > N jours |
 | Montant inhabituel | dépense > 3× la médiane du marchand |
 
-Une page **« Qualité »** et un outil MCP `get_data_issues` les listent ([connecteur-ia.md](connecteur-ia.md)).
-
-## 6. Code impacté
-
-| Fichier | Changement |
-|---|---|
-| `services/auth_service.py` | ne garde que l'auth (mot de passe + TOTP) ; le stockage part dans `db/` |
-| `parser.py` | lecture/écriture CSV remplacées par `db/repository.py` ; parsing PDF et catégorisation conservés |
-| `services/tr_sync_service.py` | écrit en base au lieu de fusionner un CSV |
-| `controllers/api_controller.py` | `/load_releve` → requêtes SQL paginées / agrégées |
-| nouveau `db/` | `connection.py` (une connexion par requête, `flask.g`, WAL), `migrations.py`, `repository.py` |
+Une page **« Qualité »** et un outil MCP `get_data_issues` les listeront ([connecteur-ia.md](connecteur-ia.md)).

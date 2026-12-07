@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 """
-Extraction Trade Republic PDF → CSV.
-Ajoute deux colonnes : MERCHANT (marchand normalisé) et CATEGORY (catégorie métier).
+Relevés Trade Republic : extraction PDF, normalisation des marchands, catégorisation,
+et opérations sur les lignes (fusion sans doublon, recatégorisation, annulations).
+
+Une « ligne » est une liste de chaînes au format COLNAMES (c'est aussi le format du CSV
+renvoyé au navigateur). Le stockage, lui, est en SQLite (db/repository.py).
 """
 
 from __future__ import annotations
 
 import csv
+import io
 import json
+import logging
 import re
-import sys
 from dataclasses import dataclass
 from datetime import date as _date
 from pathlib import Path
 
 import pdfplumber
+
+logger = logging.getLogger(__name__)
 
 # ── Zones X réelles ───────────────────────────────────────────────────────────
 X_DAY       = (70,   96)
@@ -42,8 +48,9 @@ SKIP_Y_MIN_FOOTER = 750
 # ── Nouvelles colonnes ────────────────────────────────────────────────────────
 COLNAMES = [
     "DATE", "TYPE", "MONEY IN", "MONEY OUT",
-    "BALANCE", "DESCRIPTION", "MERCHANT", "CATEGORY", "TR_ID", "STATUS",
+    "BALANCE", "DESCRIPTION", "MERCHANT", "CATEGORY", "TR_ID", "STATUS", "ID",
 ]
+# ID = identifiant de la ligne en base SQLite ("" pour une ligne pas encore enregistree).
 
 # ── Statuts de transaction ────────────────────────────────────────────────────
 # ""          : jamais evalue (comportement historique, compte comme une depense normale)
@@ -195,8 +202,6 @@ _CAT_CONFIG: dict | None = None
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 CAT_FILE = DATA_DIR / "cathegorie.json"
-DEFAULT_PDF = Path(__file__).resolve().parent / "Relevé de compte trade republic 04_2023 - 04_2026.pdf"
-DEFAULT_CSV = DATA_DIR / "Releve.csv"
 
 def reload_category_config() -> None:
     """Invalide le cache après modification de cathegorie.json."""
@@ -218,43 +223,6 @@ def load_categories_json() -> dict:
     """Lit cathegorie.json sans passer par le cache (pour écriture fusionnée)."""
     with open(CAT_FILE, encoding="utf-8") as f:
         return json.load(f)
-
-
-def save_categories_json(data: dict) -> None:
-    with open(CAT_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-def add_known_merchant_category(merchant: str, category_name: str) -> None:
-    """
-    Ajoute ou met à jour known_merchants (clé = marchand en MAJUSCULES).
-    Valide que la catégorie existe dans categories.
-    """
-    data = load_categories_json()
-    if category_name not in data["categories"]:
-        raise ValueError(f"Catégorie inconnue : {category_name!r}")
-    key = merchant.strip().upper()
-    if not key:
-        raise ValueError("Marchand vide")
-    data["known_merchants"][key] = category_name
-    save_categories_json(data)
-    reload_category_config()
-
-
-def reparse_pdf_to_releve(
-    pdf_path: Path | None = None,
-    csv_path: Path | None = None,
-) -> tuple[int, Path]:
-    """Ré-extrait le PDF et réécrit Releve.csv (chemins par défaut = ./data)."""
-    pdf = pdf_path or DEFAULT_PDF
-    out = csv_path or DEFAULT_CSV
-    if not pdf.is_file():
-        raise FileNotFoundError(f"PDF introuvable : {pdf}")
-    transactions = extraire_transactions(pdf, debug=False)
-    # Crée le dossier data si nécessaire
-    out.parent.mkdir(parents=True, exist_ok=True)
-    ecrire_csv(transactions, out)
-    return len(transactions), out
 
 
 def _known_merchant_match(merchant_upper: str, key: str) -> bool:
@@ -510,65 +478,135 @@ def extraire_transactions(chemin_pdf: Path, debug: bool = False) -> list[list[st
             buf.year = "2026"
         flush("EOF")
 
-    print(f"✅  {len(transactions)} transactions extraites")
+    logger.info("%d transactions extraites du PDF", len(transactions))
     return transactions
 
 
-def ecrire_csv(transactions: list[list[str]], chemin_csv: Path) -> None:
-    # Crée le dossier cible si besoin (ie ./data)
-    chemin_csv.parent.mkdir(parents=True, exist_ok=True)
-    with open(chemin_csv, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f, delimiter=";")
-        writer.writerow(COLNAMES)
-        writer.writerows(transactions)
-    print(f"✅  CSV : {chemin_csv}")
-
+# ══════════════════════════════════════════════════════════════════════════════
+#  DATES ET MONTANTS
+# ══════════════════════════════════════════════════════════════════════════════
 
 _MONTH_ORDER = {
     "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
     "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12,
 }
+_MONTHS_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
-def _normalize_row_width(row: list[str], width: int = len(COLNAMES)) -> list[str]:
-    r = list(row) + [""] * width
+def parse_row_date(value: str) -> _date | None:
+    """'5 Jan 2026' (format TR) ou '2026-01-05' -> date ; None si illisible."""
+    s = (value or "").strip()
+    if not s:
+        return None
+    parts = s.split()
+    try:
+        if len(parts) >= 3:
+            mon = _MONTH_ORDER.get(parts[1][:3].capitalize())
+            if mon:
+                return _date(int(parts[2]), mon, int(parts[0]))
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+            y, m, d = (int(x) for x in s.split("-"))
+            return _date(y, m, d)
+    except ValueError:
+        return None
+    return None
+
+
+def format_row_date(d: _date) -> str:
+    return f"{d.day} {_MONTHS_ABBR[d.month - 1]} {d.year}"
+
+
+def eur_to_cents(value: str) -> int:
+    """
+    Montant texte -> centimes. Accepte '€12,34', '€1,234.56', '€1.234,56', '€1234,56', '12.5'.
+    Le dernier séparateur suivi de 1-2 chiffres est le séparateur décimal.
+    Chaîne vide ou illisible -> 0.
+    """
+    s = (value or "").replace("€", "").replace(" ", "").replace(" ", "").strip()
+    if not s:
+        return 0
+    neg = s.startswith("-")
+    s = s.lstrip("+-")
+    m = re.fullmatch(r"([\d.,]*?)(?:[.,](\d{1,2}))?", s)
+    if not m:
+        return 0
+    int_part = re.sub(r"[.,]", "", m.group(1) or "") or "0"
+    if not int_part.isdigit():
+        return 0
+    dec = (m.group(2) or "0").ljust(2, "0")
+    cents = int(int_part) * 100 + int(dec)
+    return -cents if neg else cents
+
+
+def cents_to_eur(cents: int) -> str:
+    """Centimes -> '€1234,56' (format historique des lignes, signe ignoré)."""
+    c = abs(int(cents))
+    return f"€{c // 100},{c % 100:02d}"
+
+
+def parseEur(value: str) -> float:
+    """Parse un montant '€12,34' -> 12.34 (miroir de parseEur() côté JS)."""
+    return eur_to_cents(value) / 100.0
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  LIGNES : CSV, DOUBLONS, FUSION
+# ══════════════════════════════════════════════════════════════════════════════
+
+def normalize_row_width(row: list[str], width: int = len(COLNAMES)) -> list[str]:
+    r = ["" if c is None else str(c) for c in row] + [""] * width
     return r[:width]
 
 
+_normalize_row_width = normalize_row_width  # ancien nom
+
+
+def read_csv_text(text: str) -> list[list[str]]:
+    """CSV ';' (avec ou sans en-tête, ancien format à 8-10 colonnes) -> lignes COLNAMES."""
+    rows = list(csv.reader(io.StringIO(text.lstrip("﻿")), delimiter=";"))
+    if rows and rows[0] and rows[0][0].strip().upper() == "DATE":
+        rows = rows[1:]
+    return [normalize_row_width(r) for r in rows if any((c or "").strip() for c in r)]
+
+
+def rows_to_csv_text(rows: list[list[str]]) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\n")
+    w.writerow(COLNAMES)
+    w.writerows(normalize_row_width(r) for r in rows)
+    return buf.getvalue()
+
+
 def _content_key(row: list[str]) -> tuple:
-    """Cle basee sur le contenu (sans solde ni marchand/categorie/TR_ID)."""
-    r = _normalize_row_width(row)
+    """
+    Clé de contenu (sans solde, marchand, catégorie, TR_ID) : date, type, montants,
+    description. Date et montants normalisés : '€1,234.56' (PDF) == '€1234,56' (synchro).
+    """
+    r = normalize_row_width(row)
+    d = parse_row_date(r[0])
     return (
         "content",
-        r[0].strip().lower(),
+        d.isoformat() if d else r[0].strip().lower(),
         r[1].strip().lower(),
-        r[2].strip(),
-        r[3].strip(),
-        r[5].strip().lower(),
+        eur_to_cents(r[2]),
+        eur_to_cents(r[3]),
+        " ".join(r[5].split()).lower(),
     )
 
 
 class _DedupTracker:
     """
-    Suit les transactions deja vues pour detecter les doublons lors d'une fusion.
+    Suit les transactions déjà vues pour détecter les doublons lors d'une fusion.
 
-    Trois espaces de cles :
-      - trids deja vus : un evenement TR (identifie par son TR_ID) ne doit
-        jamais etre ajoute deux fois.
-      - legacy_content : contenu des lignes SANS TR_ID (import PDF, ou
-        vieilles lignes synchronisees avant l'ajout de la colonne TR_ID).
-        Sert a detecter les doublons entre anciennes lignes et NOUVELLES
-        lignes avec TR_ID representant le meme evenement — sinon une
-        resync complete re-ajoute tout l'historique deja present (aucune
-        cle ne matchait jamais entre les deux formats).
-      - any_content : contenu de TOUTES les lignes. Sert uniquement a
-        decider si une NOUVELLE ligne SANS TR_ID (reimport PDF) est un
-        doublon d'une transaction deja connue (avec ou sans TR_ID).
+    - trids : un événement TR (TR_ID) n'est jamais ajouté deux fois ;
+    - legacy_content : contenu des lignes SANS TR_ID (import PDF, vieilles synchros) ;
+      une nouvelle ligne avec TR_ID qui correspond à l'une d'elles est un doublon ;
+    - any_content : contenu de toutes les lignes ; une nouvelle ligne SANS TR_ID
+      (réimport PDF) qui y correspond est un doublon.
 
-    Volontairement : deux lignes AVEC TR_ID distincts et meme contenu (ex :
-    deux virements identiques le meme jour) restent DISTINCTES — seul un
-    TR_ID deja vu, ou un match contre une ligne SANS TR_ID, declenche un
-    doublon.
+    Deux lignes avec des TR_ID distincts et le même contenu (deux virements identiques
+    le même jour) restent distinctes.
     """
 
     def __init__(self) -> None:
@@ -577,8 +615,8 @@ class _DedupTracker:
         self.any_content: set[tuple] = set()
 
     def add(self, row: list[str]) -> None:
-        r = _normalize_row_width(row)
-        tid = r[8].strip() if len(r) > 8 else ""
+        r = normalize_row_width(row)
+        tid = r[8].strip()
         ck = _content_key(r)
         self.any_content.add(ck)
         if tid:
@@ -587,8 +625,8 @@ class _DedupTracker:
             self.legacy_content.add(ck)
 
     def is_duplicate(self, row: list[str]) -> bool:
-        r = _normalize_row_width(row)
-        tid = r[8].strip() if len(r) > 8 else ""
+        r = normalize_row_width(row)
+        tid = r[8].strip()
         ck = _content_key(r)
         if tid:
             return tid in self.trids or ck in self.legacy_content
@@ -596,158 +634,87 @@ class _DedupTracker:
 
 
 def _date_sort_key(row: list[str]) -> tuple[int, int, int]:
-    parts = row[0].strip().split()
-    if len(parts) >= 3:
-        try:
-            d, mon, y = int(parts[0]), _MONTH_ORDER.get(parts[1], 0), int(parts[2])
-            return (y, mon, d)
-        except ValueError:
-            pass
-    return (0, 0, 0)
+    d = parse_row_date(row[0] if row else "")
+    return (d.year, d.month, d.day) if d else (0, 0, 0)
 
 
-def lire_releve_csv(chemin_csv: Path) -> list[list[str]]:
-    """Lit Releve.csv existant (sans ligne d'en-tête dans le résultat)."""
-    if not chemin_csv.is_file():
-        return []
-    with open(chemin_csv, newline="", encoding="utf-8-sig") as f:
-        reader = csv.reader(f, delimiter=";")
-        rows = list(reader)
-    if not rows:
-        return []
-    hdr = [c.strip() for c in rows[0]]
-    if hdr == COLNAMES:
-        body = rows[1:]
-    else:
-        body = rows
-    return [r for r in body if any((c or "").strip() for c in r)]
-
-
-def fusionner_pdf_dans_releve(
-    pdf_path: Path,
-    csv_path: Path | None = None,
-) -> dict[str, int]:
-    """
-    Extrait le PDF, fusionne avec Releve.csv sans doublons, réécrit le CSV trié par date.
-    Doublon = même (date, type, entrée, sortie, description) — insensible à la casse.
-    """
-    out = csv_path or DEFAULT_CSV
-    nouvelles = extraire_transactions(pdf_path, debug=False)
-    existantes = [_normalize_row_width(r) for r in lire_releve_csv(out)]
-
+def merge_rows(existing: list[list[str]], new: list[list[str]]) -> tuple[list[list[str]], int, int]:
+    """Ajoute `new` à `existing` sans doublon. Retourne (lignes triées, ajoutées, ignorées)."""
+    rows = [normalize_row_width(r) for r in existing]
     tracker = _DedupTracker()
-    for r in existantes:
+    for r in rows:
         tracker.add(r)
-
-    added = 0
-    skipped = 0
-    for r in nouvelles:
-        r = _normalize_row_width(r)
+    added = skipped = 0
+    for r in new:
+        r = normalize_row_width(r)
+        r[10] = ""  # une ligne nouvelle n'a pas encore d'ID en base
         if tracker.is_duplicate(r):
             skipped += 1
             continue
         tracker.add(r)
-        existantes.append(r)
+        rows.append(r)
         added += 1
-
-    existantes.sort(key=_date_sort_key)
-    ecrire_csv(existantes, out)
-    return {"added": added, "skipped": skipped, "total": len(existantes)}
+    rows.sort(key=_date_sort_key)
+    return rows, added, skipped
 
 
-def dedupe_releve_by_content(csv_path: Path | None = None) -> dict[str, int]:
+def dedupe_rows(rows: list[list[str]]) -> tuple[list[list[str]], int]:
     """
-    Nettoyage ponctuel : supprime les doublons de CONTENU (meme date/type/
-    montants/description) provoques par le bug de dedup pre-TR_ID (une
-    resynchronisation complete pouvait re-ajouter tout l'historique deja
-    present sans TR_ID).
-
-    Regle : si un groupe de lignes au meme contenu contient au moins une
-    ligne avec TR_ID, on garde la ou les lignes avec TR_ID (TR_ID distincts
-    = vraies transactions separees, ex: 2 virements identiques le meme
-    jour) et on supprime les lignes SANS TR_ID du groupe (ancien doublon
-    du bug). Si aucune ligne du groupe n'a de TR_ID, on garde uniquement
-    la premiere (comportement historique pre-TR_ID).
+    Supprime les doublons de contenu laissés par l'ancien bug de dédoublonnage.
+    Dans un groupe au même contenu : s'il y a des lignes avec TR_ID, on garde une ligne
+    par TR_ID et on retire celles sans TR_ID ; sinon on garde la première.
+    Retourne (lignes gardées, nombre supprimé).
     """
-    path = csv_path or DEFAULT_CSV
-    rows = [_normalize_row_width(r) for r in lire_releve_csv(path)]
-
     groups: dict[tuple, list[list[str]]] = {}
-    for r in rows:
+    for r in (normalize_row_width(x) for x in rows):
         groups.setdefault(_content_key(r), []).append(r)
-
     kept: list[list[str]] = []
     removed = 0
     for grp in groups.values():
-        if len(grp) == 1:
-            kept.append(grp[0])
-            continue
         with_id = [r for r in grp if r[8].strip()]
-        without_id = [r for r in grp if not r[8].strip()]
-        if with_id:
-            seen_ids: set[str] = set()
-            for r in with_id:
-                tid = r[8].strip()
-                if tid not in seen_ids:
-                    seen_ids.add(tid)
-                    kept.append(r)
-                else:
-                    removed += 1
-            removed += len(without_id)
-        else:
+        if not with_id:
             kept.append(grp[0])
             removed += len(grp) - 1
-
+            continue
+        seen: set[str] = set()
+        for r in with_id:
+            if r[8].strip() in seen:
+                removed += 1
+            else:
+                seen.add(r[8].strip())
+                kept.append(r)
+        removed += len(grp) - len(with_id)
     kept.sort(key=_date_sort_key)
-    ecrire_csv(kept, path)
-    return {"removed": removed, "total": len(kept)}
+    return kept, removed
 
 
-def reappliquer_categories_csv(
-    chemin_csv: Path | None = None,
+def recategorize_rows(
+    rows: list[list[str]],
     user_known_merchants: dict[str, str] | None = None,
-) -> int:
-    """
-    Recalcule MERCHANT et CATEGORY pour chaque ligne à partir de DESCRIPTION et TYPE
-    (sans repasser par le PDF — préserve les fusions multi-PDF).
-    """
-    path = chemin_csv or DEFAULT_CSV
-    rows = lire_releve_csv(path)
-    if not rows:
-        return 0
-    out_rows: list[list[str]] = []
+) -> list[list[str]]:
+    """Recalcule MERCHANT et CATEGORY depuis DESCRIPTION et TYPE (règles actuelles)."""
+    out: list[list[str]] = []
     for r in rows:
-        r = _normalize_row_width(r)
-        desc = r[5]
-        typ = r[1]
-        merchant = normalize_merchant(desc)
-        category = categorize(
-            merchant,
-            desc,
-            typ,
-            user_known_merchants=user_known_merchants,
-        )
+        r = normalize_row_width(r)
+        merchant = normalize_merchant(r[5])
         r[6] = merchant
-        r[7] = category
-        out_rows.append(r)
-    out_rows.sort(key=_date_sort_key)
-    ecrire_csv(out_rows, path)
-    return len(out_rows)
+        r[7] = categorize(merchant, r[5], r[1], user_known_merchants=user_known_merchants)
+        out.append(r)
+    out.sort(key=_date_sort_key)
+    return out
+
+
+def category_exists(name: str) -> bool:
+    return name in _get_category_config().get("categories", {})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  GESTION DES TRANSACTIONS ANNULEES / INTERNES
+#  GESTION DES TRANSACTIONS ANNULÉES / INTERNES
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _row_ordinal(row: list[str]) -> int | None:
-    """Ordinal du jour (pour calcul d'ecart en jours) ou None si date illisible."""
-    y, mon, d = _date_sort_key(row)
-    if not y or not mon or not d:
-        return None
-    try:
-        return _date(y, mon, d).toordinal()
-    except ValueError:
-        return None
+    d = parse_row_date(row[0])
+    return d.toordinal() if d else None
 
 
 def detect_and_flag_cancellations(
@@ -755,32 +722,25 @@ def detect_and_flag_cancellations(
     max_gap_days: int = 7,
 ) -> tuple[list[list[str]], int]:
     """
-    Detecte automatiquement les paires debit/credit qui se neutralisent
-    (carte annulee, remboursement) et marque les deux lignes STATUS="annulee".
+    Détecte les paires débit/crédit qui se neutralisent (carte annulée, remboursement)
+    et marque les deux lignes STATUS="annulee".
 
-    Regle d'appariement : meme MERCHANT (non vide), meme montant exact,
-    ecart de date <= max_gap_days, une ligne en MONEY OUT et une en MONEY IN.
-
-    Ne touche JAMAIS une ligne dont le STATUS n'est pas vide ("") — un statut
-    deja pose (par l'utilisateur ou une precedente detection) est sticky et
-    ne sera ni ecrase ni re-evalue.
-
-    Retourne (rows_modifiees, nb_paires_detectees).
+    Règle : même MERCHANT (correspondance floue, >= 4 caractères), même montant exact,
+    écart <= max_gap_days, une ligne en MONEY OUT et une en MONEY IN.
+    Ne touche JAMAIS une ligne dont le STATUS est déjà posé (choix sticky).
+    Retourne (lignes, nombre de paires détectées).
     """
-    rows = [_normalize_row_width(r) for r in rows]
-
+    rows = [normalize_row_width(r) for r in rows]
     debits, credits = [], []
     for idx, r in enumerate(rows):
-        if r[9].strip():  # STATUS deja fixe -> on ne touche pas
+        if r[9].strip():
             continue
         merchant = r[6].strip().lower()
-        if not merchant:
-            continue
         ordinal = _row_ordinal(r)
-        if ordinal is None:
+        if not merchant or ordinal is None:
             continue
-        out_amt = parseEur(r[3]) if r[3].strip() else 0.0
-        in_amt = parseEur(r[2]) if r[2].strip() else 0.0
+        out_amt = eur_to_cents(r[3])
+        in_amt = eur_to_cents(r[2])
         if out_amt > 0:
             debits.append((idx, merchant, out_amt, ordinal))
         elif in_amt > 0:
@@ -791,23 +751,10 @@ def detect_and_flag_cancellations(
     for d_idx, d_merchant, d_amt, d_ord in debits:
         best = None
         for c_idx, c_merchant, c_amt, c_ord in credits:
-            if c_idx in used_credits:
+            if c_idx in used_credits or c_amt != d_amt:
                 continue
-            # Correspondance floue plutot que stricte : le marchand normalise
-            # d'un remboursement porte souvent un prefixe/suffixe en plus
-            # ("Card refund Omlet Bruxelles" vs "Omlet Bruxelles") quand la
-            # description brute n'est reconnue par aucune regle _MERCHANT_RULES
-            # et retombe sur le nettoyage generique. Egalite stricte ratait
-            # ces paires. Garde-fou de longueur (>=4) pour eviter les faux
-            # positifs sur de trop courtes sous-chaines.
             shorter, longer = sorted((c_merchant, d_merchant), key=len)
-            merchant_match = (
-                c_merchant == d_merchant
-                or (len(shorter) >= 4 and shorter in longer)
-            )
-            if not merchant_match:
-                continue
-            if abs(c_amt - d_amt) > 0.001:
+            if not (c_merchant == d_merchant or (len(shorter) >= 4 and shorter in longer)):
                 continue
             gap = abs(c_ord - d_ord)
             if gap > max_gap_days:
@@ -815,29 +762,17 @@ def detect_and_flag_cancellations(
             if best is None or gap < best[1]:
                 best = (c_idx, gap)
         if best is not None:
-            c_idx = best[0]
-            used_credits.add(c_idx)
+            used_credits.add(best[0])
             rows[d_idx][9] = STATUS_CANCELLED
-            rows[c_idx][9] = STATUS_CANCELLED
+            rows[best[0]][9] = STATUS_CANCELLED
             paired += 1
-
     return rows, paired
-
-
-def parseEur(value: str) -> float:
-    """Parse un montant '€12,34' -> 12.34 (miroir de parseEur() cote JS)."""
-    if not value or not value.strip():
-        return 0.0
-    clean = value.replace("€", "").replace(" ", "").replace(",", ".")
-    try:
-        return float(clean)
-    except ValueError:
-        return 0.0
 
 
 def find_row_index(
     rows: list[list[str]],
     *,
+    row_id: str = "",
     tr_id: str = "",
     date_str: str = "",
     type_: str = "",
@@ -845,37 +780,16 @@ def find_row_index(
     money_out: str = "",
     description: str = "",
 ) -> int | None:
-    """
-    Retrouve l'index d'une ligne dans `rows` a partir de son identite.
-    Priorite au TR_ID (stable, unique) ; sinon on retombe sur la meme cle de
-    contenu que le dedup (_content_key) : date/type/montants/description.
-    """
-    rows = [_normalize_row_width(r) for r in rows]
+    """Retrouve une ligne : par ID en base, sinon TR_ID, sinon clé de contenu."""
+    rows = [normalize_row_width(r) for r in rows]
+    row_id = str(row_id or "").strip()
+    if row_id:
+        return next((i for i, r in enumerate(rows) if r[10].strip() == row_id), None)
     tr_id = (tr_id or "").strip()
     if tr_id:
-        for i, r in enumerate(rows):
-            if r[8].strip() == tr_id:
-                return i
-        return None
-
+        return next((i for i, r in enumerate(rows) if r[8].strip() == tr_id), None)
     target = _content_key([date_str, type_, money_in, money_out, "", description])
-    for i, r in enumerate(rows):
-        if _content_key(r) == target:
-            return i
-    return None
-
-
-def set_row_status(rows: list[list[str]], index: int, status: str) -> list[list[str]]:
-    """Force le STATUS d'une ligne (override utilisateur, toujours sticky)."""
-    rows = [_normalize_row_width(r) for r in rows]
-    if not (0 <= index < len(rows)):
-        raise IndexError("Ligne introuvable")
-    rows[index][9] = status
-    return rows
-
-
-_MONTHS_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return next((i for i, r in enumerate(rows) if _content_key(r) == target), None)
 
 
 def build_manual_transaction_row(
@@ -886,45 +800,12 @@ def build_manual_transaction_row(
     category: str,
     status: str = STATUS_INTERNAL,
 ) -> list[str]:
-    """
-    Construit une ligne de transaction saisie manuellement (ex: virement
-    interne entre comptes). `date_iso` = "YYYY-MM-DD", `direction` = "in"|"out".
-    """
+    """Ligne saisie à la main. `date_iso` = 'YYYY-MM-DD', `direction` = 'in' | 'out'."""
     y, m, d = (int(x) for x in date_iso.split("-"))
-    date_str = f"{d} {_MONTHS_ABBR[m - 1]} {y}"
-    amt_str = f"€{abs(amount):.2f}".replace(".", ",")
-    money_in = amt_str if direction == "in" else ""
-    money_out = amt_str if direction == "out" else ""
-    merchant = normalize_merchant(description)
-    return [
-        date_str, "Manual", money_in, money_out,
-        "", description.strip(), merchant, category, "", status,
-    ]
-
-
-def main() -> None:
-    chemin_pdf = Path("./Relevé de compte trade republic 04_2023 - 04_2026.pdf")
-    chemin_csv = DEFAULT_CSV
-
-    if not chemin_pdf.exists():
-        print(f"❌  {chemin_pdf} introuvable")
-        sys.exit(1)
-
-    transactions = extraire_transactions(chemin_pdf, debug=False)
-
-    print("\n[Aperçu 5 lignes]")
-    for row in transactions[:5]:
-        print(" | ".join(row))
-
-    # ── Rapport de catégories (bonus) ─────────────────────────────────────────
-    from collections import Counter
-    cats = Counter(row[7] for row in transactions)
-    print("\n[Catégories]")
-    for cat, n in cats.most_common():
-        print(f"  {cat:40s} → {n:4d} transactions")
-
-    ecrire_csv(transactions, chemin_csv)
-
-
-if __name__ == "__main__":
-    main()
+    amt_str = cents_to_eur(round(abs(amount) * 100))
+    return normalize_row_width([
+        format_row_date(_date(y, m, d)), "Manual",
+        amt_str if direction == "in" else "",
+        amt_str if direction == "out" else "",
+        "", description.strip(), normalize_merchant(description), category, "", status, "",
+    ])

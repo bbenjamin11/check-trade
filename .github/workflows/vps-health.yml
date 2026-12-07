@@ -1,0 +1,27 @@
+name: Santé du VPS
+
+# Vu de l'extérieur : le site répond-il en HTTPS ? Un échec envoie un e-mail GitHub
+# (une appli arrêtée ne peut pas prévenir elle-même).
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+# Activé seulement quand la variable de dépôt SITE_URL existe (Settings → Secrets and
+# variables → Actions → Variables), ex. https://trade-bernotti.duckdns.org — évite des
+# e-mails d'échec tant que le HTTPS n'est pas en place.
+jobs:
+  health:
+    if: vars.SITE_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: /api/health
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 15 "$SITE_URL/api/health"; then echo; exit 0; fi
+            sleep 20
+          done
+          echo "::error::$SITE_URL ne répond pas"
+          exit 1

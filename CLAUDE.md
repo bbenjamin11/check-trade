@@ -22,6 +22,7 @@ stack et mêmes conventions : s'en inspirer avant d'inventer).
   capture avec montants, `.env` ou jeton dans Git ou dans un journal de workflow.
 - Tests sur une base temporaire / `data/test.db`, **jamais** sur la vraie base.
 - Identifiants Trade Republic : jamais écrits sur disque ni dans les logs.
+- Mot de passe du site : défini uniquement sur le serveur (`scripts/set_password.py`), jamais par le web.
 - gunicorn **1 worker** obligatoire (session `pytr` en RAM entre `/init` et `/verify`).
 - Montants en **centimes entiers** en base, dates ISO.
 - Migrations SQLite : on ajoute, on ne modifie jamais une migration passée.
@@ -30,10 +31,14 @@ stack et mêmes conventions : s'en inspirer avant d'inventer).
 
 ## Repères
 
-- Entrée : `app.py` (blueprints `controllers/api_controller.py`, `controllers/web_controller.py`).
-- Front : `views/static/index.html` (le `static/index.html` racine est un doublon à supprimer).
-- Parsing PDF + catégorisation : `parser.py`, `models/parsers/`, règles `data/cathegorie.json`.
+- Entrée : `app.py` (config, base, blueprints `controllers/api_controller.py`, `controllers/web_controller.py`).
+- Base : `db/connection.py` (`CHECKTRADE_DB`, WAL, `flask.g`), `db/migrations.py`, `db/repository.py`
+  (lignes `parser.COLNAMES` ↔ SQLite ; `save_rows` ne supprime rien sans `allow_delete`).
+- Métier : `parser.py` (PDF TR, marchands, catégories, `merge_rows`, `dedupe_rows`,
+  `recategorize_rows`, annulations), règles par défaut `data/cathegorie.json` + mes règles en base.
+- Auth : `services/auth_service.py` (un compte, scrypt, session 30 j) ; compte créé par `scripts/set_password.py`.
 - Synchro TR : `services/tr_sync_service.py`, `services/tr_session_store.py`.
-- Auth actuelle (PIN = clé de chiffrement CSV, multi-user) : `services/auth_service.py` — **à remplacer** (phases 2-3).
-- Déploiement : push `main` → `.github/workflows/deploy.yml` → SSH VPS `/opt/check-trade` → `docker compose`.
-- Code mort à retirer : `controllers/app.py`, `controllers/app_mvc.py`, `main.py --old`.
+- Front : `views/static/index.html` (reçoit le CSV de `/api/load_releve`).
+- Tests : `python -m pytest -q` (base temporaire par test, `tests/conftest.py`).
+- Déploiement : push `main` → `.github/workflows/deploy.yml` → SSH VPS `/opt/check-trade` → copie de la
+  base → `docker compose build --pull && up -d` → contrôle `/api/health`.

@@ -1,11 +1,22 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_VERSION_SUBJECT: ${APP_VERSION_SUBJECT:-}
     restart: unless-stopped
     ports:
       - "127.0.0.1:5000:5000"
     env_file:
       - .env
     volumes:
+      # data/ : base SQLite (check-trade.db), copies locales (backups/), cathegorie.json
       - ./data:/app/data
       - ./logs:/app/logs
+    # Journal Docker plafonné (docker compose logs app) : sinon il grossit sans fin.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

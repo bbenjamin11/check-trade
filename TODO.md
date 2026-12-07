@@ -1,7 +1,7 @@
 # À faire — Check Trade
 
-Liste de suivi, par phase, dans l'ordre où je compte avancer. Le détail (pourquoi, comment, fichiers)
-est dans le document cité entre parenthèses ; ici on coche.
+Liste de suivi, par phase. Le détail (pourquoi, comment, fichiers) est dans le document cité entre
+parenthèses ; ici on coche.
 
 Règle : **keep it simple** — une phase terminée et en ligne avant de commencer la suivante.
 
@@ -9,63 +9,71 @@ Légende : *(moi)* = action manuelle de ma part (VPS, téléphone, comptes), pas
 
 ---
 
-## Phase 0 — Remettre à plat (préalable)
+## 🔥 Maintenant — mettre en ligne les phases 0 à 2
+
+- [ ] *(moi)* Fusionner la branche dans `main` → déploiement automatique
+- [ ] *(moi)* Sur le VPS, migrer les données ([donnees-sqlite.md](donnees-sqlite.md) §4) :
+      copie de `data/`, `migrate_csv_to_sqlite.py --dry-run`, puis sans `--dry-run`
+- [ ] *(moi)* `scripts/set_password.py` puis connexion depuis le téléphone (Chrome enregistre le mot de passe)
+- [ ] *(moi)* Vérifier les totaux, une synchro TR, un import PDF
+- [ ] *(moi)* Variable de dépôt `SITE_URL` (Settings → Secrets and variables → Actions → Variables)
+      pour activer « Santé du VPS », une fois le HTTPS en place
+- [ ] Dans 2-3 semaines : supprimer `data/users/` sur le VPS et la copie de sécurité
+
+## Phase 0 — Remettre à plat ✅
 
 - [ ] *(moi)* **Passer le dépôt GitHub en privé** (données perso, journaux des workflows publics)
-      ([exploitation-securite.md](exploitation-securite.md) §8)
-- [ ] *(moi)* Vérifier sur le VPS : `/opt/check-trade` à jour, conteneur qui tourne, `.env` présent,
-      nginx + certificat pour `trade-bernotti.duckdns.org`, mémoire libre
-- [ ] *(moi)* Sauvegarder `data/` du VPS sur mon PC avant toute migration (`scp -r`)
-- [ ] Nettoyer le code mort : `controllers/app.py` (legacy, 1 048 lignes), `controllers/app_mvc.py`,
-      `static/index.html` (doublon de `views/static/index.html`), `main.py --old`, `codex.json`,
-      `test_*.py` à la racine → `tests/`
-- [ ] Fusionner / supprimer `ARCHITECTURE.md` et `README_MVC.md` (historique du refacto MVC, obsolètes)
-- [ ] Choisir **un** lanceur de tests (pytest, déjà en dev) et faire passer les tests existants
-- [ ] Ajouter `CLAUDE.md` à jour au fil des phases
+- [x] Nettoyer le code mort : `controllers/app.py`, `controllers/app_mvc.py`, `static/index.html`,
+      `main.py`, `codex.json`, `models/` + `services/parse_service.py` (doublons de `parser.py`),
+      tests et scripts liés à l'ancien CSV chiffré
+- [x] Supprimer `ARCHITECTURE.md` et `README_MVC.md` (obsolètes)
+- [x] pytest comme lanceur unique, tests réécrits (`tests/`)
+- [x] `CLAUDE.md`
 
 ## Phase 1 — Déploiement fiable (GitHub Actions + Docker)
 
 ([exploitation-securite.md](exploitation-securite.md) §2-3)
 
-- [ ] `deploy.yml` : `concurrency`, `APP_VERSION` + titre du commit, `build --pull`, prune builder,
-      contrôle `/api/health` après `up`, action SSH à jour
-- [ ] `Dockerfile` : utilisateur non-root, `ARG APP_VERSION`, `HEALTHCHECK`, threads gunicorn
-- [ ] `docker-compose.yml` : `mem_limit`, journaux plafonnés, `.env` en lecture seule
-- [ ] `tests.yml` : pytest + build image + démarrage + pages en 200
-- [ ] `vps-health.yml` : ping `/api/health` (cron), échec → e-mail GitHub
+- [x] `deploy.yml` : `concurrency`, `APP_VERSION`, copie de la base avant, `build --pull`, contrôle `/api/health`, prune
+- [x] `Dockerfile` : `APP_VERSION`, `HEALTHCHECK`, 4 threads, timeout 180 s
+- [x] `docker-compose.yml` : journaux plafonnés
+- [x] `tests.yml` : pytest + build image + démarrage + pages
+- [x] `vps-health.yml` (actif quand `SITE_URL` est définie)
+- [x] `dependabot.yml`
+- [ ] Utilisateur non-root dans l'image, `mem_limit` (à calibrer après une vraie synchro TR)
 - [ ] `vps-audit.yml` : audit en lecture seule (RAM, disque, conteneurs, nginx, certificats)
 - [ ] `rollback.yml` + convention de tags `vX.Y.Z`
-- [ ] `dependabot.yml` (pip, docker, github-actions)
 - [ ] nginx versionné : en-têtes de sécurité, `limit_req` sur `/api/auth`, installé par le déploiement
 - [ ] logrotate pour `logs/`
 - [ ] *(moi)* HTTPS actif sur `trade-bernotti.duckdns.org` (`deploy/setup-https.sh`)
 
-## Phase 2 — SQLite + mono-utilisateur
+## Phase 2 — SQLite + mono-utilisateur ✅ (code)
 
 ([donnees-sqlite.md](donnees-sqlite.md))
 
-- [ ] `db/connection.py` (WAL, une connexion par requête), `db/migrations.py` (`PRAGMA user_version`)
-- [ ] Migration 1 : `accounts`, `categories`, `merchant_rules`, `transactions`, `kv`, `imports` + vues
-- [ ] `db/repository.py` : insertion avec dédoublonnage (`external_id`, clé de contenu), lecture paginée, agrégats
-- [ ] Brancher la synchro TR et l'import PDF sur la base (plus de CSV)
-- [ ] `scripts/migrate_csv_to_sqlite.py` : déchiffre le CSV, importe, **contrôle des totaux**, n'écrit rien si écart
-- [ ] Générateur de fausses données + base de test (`CHECKTRADE_DB=data/test.db`)
-- [ ] Export `.xlsx` / `.csv` (bouton)
-- [ ] *(moi)* Migration en prod : stop → copie `data/` → script → vérif des totaux à l'écran
-- [ ] Après 2-3 semaines : supprimer `data/users/`, le chiffrement CSV, `sanitize_user_id`, etc.
+- [x] `db/connection.py` (WAL, connexion par requête), `db/migrations.py` (`PRAGMA user_version`)
+- [x] Migration 1 : `accounts`, `transactions`, `merchant_rules`, `kv`, `imports` + vues
+- [x] `db/repository.py` : conversion lignes ↔ base, insertion sans doublon, pas de suppression implicite
+- [x] Synchro TR, import PDF, catégories, statuts, saisie manuelle, dédoublonnage : sur la base
+- [x] Dédoublonnage PDF ↔ synchro robuste aux formats de montant (`€1,234.56` = `€1234,56`)
+- [x] `scripts/migrate_csv_to_sqlite.py` (PIN au clavier, `--dry-run`, contrôle des totaux, annulation si écart)
+- [x] `scripts/backup_db.py` (copie cohérente, lancée à chaque déploiement)
+- [x] Export CSV pour Excel (`/api/export.csv`)
+- [ ] Bouton « Exporter » dans l'interface
+- [ ] Générateur de fausses données pour une base de démo / captures
+- [ ] Après la migration en prod : retirer `cryptography` de `requirements.txt` si plus rien ne s'en sert
 
-## Phase 3 — Sécurité d'accès (mot de passe + 2FA)
+## Phase 3 — Sécurité d'accès (simple)
 
-([exploitation-securite.md](exploitation-securite.md) §4)
+([exploitation-securite.md](exploitation-securite.md) §4) — choix : identifiant + mot de passe
+enregistrés par Chrome, **pas de double authentification** pour l'instant.
 
-- [ ] Login mot de passe (scrypt, hash dans `.env`) — `scripts/set_password.py`
-- [ ] TOTP (`pyotp`) + codes de secours — `scripts/setup_totp.py` (QR dans le terminal)
-- [ ] Appareil de confiance 30 j (`auth_devices`, révocable depuis Réglages)
-- [ ] Anti brute-force : 3 échecs → notif, 5 → blocage IP 15 min, 10/24 h → login bloqué
-- [ ] Cookies sécurisés + CSRF sur les `POST`
-- [ ] CSP stricte, Chart.js copié en local (plus de CDN), `noindex`
-- [ ] fail2ban sur les échecs de connexion
-- [ ] *(moi)* Enregistrer le TOTP dans Aegis / Google Authenticator, ranger les codes de secours
+- [x] Identifiant + mot de passe (scrypt) en base — `scripts/set_password.py`
+- [x] Session 30 jours, cookie sécurisé, déconnexion de tout en changeant le mot de passe
+- [x] Blocage 15 min après 5 échecs, journal `AUTH_FAIL`
+- [ ] CSP stricte, Chart.js copié en local (plus de CDN), en-têtes de sécurité
+- [ ] fail2ban sur `AUTH_FAIL`
+- [ ] Notification push après 3 échecs (phase 5)
 
 ## Phase 4 — Analyse des dépenses (le cœur du besoin)
 
@@ -74,10 +82,10 @@ Légende : *(moi)* = action manuelle de ma part (VPS, téléphone, comptes), pas
 - [ ] Écran **« Ce qui augmente »** : période A vs B par catégorie → marchand → transactions ; nouveaux marchands ; fréquence vs panier
 - [ ] Écran **« À classer »** : marchands non classés / Divers triés par montant, classement en lot, compteur global
 - [ ] Écran **« Explorer »** : tableau filtrable / triable / paginé, édition en ligne, export du filtre
-- [ ] « Divers » n'est plus le défaut : non classé = `NULL`
+- [ ] « Divers » n'est plus le défaut : non classé = vide
 - [ ] Règles regex (`SUMUP *`, `PAY*`, `MOLLIE *`) + regroupement des variantes de marchands
 - [ ] Revoir les catégories (High-Tech vs Gadgets…) + note libre par transaction
-- [ ] Budgets mensuels par catégorie
+- [ ] Table `categories` + budgets mensuels
 - [ ] Page **« Qualité »** : doublons probables, soldes incohérents, trous de synchro, montants inhabituels
 - [ ] Vue mobile (cartes au lieu du tableau)
 
@@ -87,48 +95,50 @@ Légende : *(moi)* = action manuelle de ma part (VPS, téléphone, comptes), pas
 
 - [ ] Manifeste + icônes (dont maskable) + raccourcis
 - [ ] Service worker (statique seulement, jamais `/api/*`) + page hors ligne
-- [ ] Page publique `/installer` (détection Chrome / navigateur intégré / déjà installée)
+- [ ] Page publique `/installer`
 - [ ] `notify/` : Web Push VAPID (`pywebpush`), `push_subscriptions`, `notifications_log`
 - [ ] Réglages : activer, choisir les types, « Envoyer un test »
 - [ ] Notifications : synchro TR > 7 j, déploiement réussi, serveur démarré, 3 connexions ratées,
-      nouvel appareil, sauvegarde ratée, budget dépassé, bilan mensuel, lignes à classer
+      sauvegarde ratée, budget dépassé, bilan mensuel, lignes à classer
 - [ ] `scripts/daily.py` + cron sur le VPS
 - [ ] Workflow « Configurer les secrets » (VAPID…)
-- [ ] *(moi)* Installer sur mon Android, tester chaque notification (checklist §6 du doc)
+- [ ] *(moi)* Installer sur mon Android, tester chaque notification
 
 ## Phase 6 — Connecteur IA (MCP)
 
 ([connecteur-ia.md](connecteur-ia.md))
 
-- [ ] OAuth 2.1 + PKCE intégré (découverte, `/authorize` avec mot de passe + TOTP, `/token`, `/register`, révocation)
+- [ ] OAuth 2.1 + PKCE intégré (découverte, `/authorize` avec mon mot de passe, `/token`, `/register`, révocation)
 - [ ] Protocole MCP (Streamable HTTP) sur `/mcp`
 - [ ] Outils de lecture : `search_transactions`, `get_spending_summary`, `compare_periods`,
       `get_monthly_trend`, `get_top_merchants`, `list_categories`, `list_uncategorized`,
       `get_recurring`, `get_data_issues`, `get_sync_status`
 - [ ] Outils d'écriture avec `dry_run` : `set_merchant_category`, `set_transaction_category`,
-      `set_transaction_status`, `add_note`
-- [ ] `mcp_audit` + « annuler les classements MCP » dans la page Qualité
+      `set_transaction_status`, `add_note`, **`import_transactions`** (relevés Belfius lus par Claude)
+- [ ] `mcp_audit` + « annuler les classements / imports MCP »
 - [ ] Page Réglages → Connexions IA (adresse à copier, révoquer)
 - [ ] Tests `tests/test_mcp.py`
 - [ ] *(moi)* Ajouter le connecteur dans claude.ai + Claude Code ; première session de classement
 
-## Phase 7 — Sauvegardes
+## Phase 7 — Sauvegardes hors VPS
 
-([exploitation-securite.md](exploitation-securite.md) §6) — à faire **dès la phase 2 en prod**
-si possible, au plus tard ici.
+([exploitation-securite.md](exploitation-securite.md) §6)
 
-- [ ] Script de sauvegarde : `.backup` SQLite → chiffrement `BACKUP_KEY` → Google Drive (rclone)
+- [x] Copie locale avant chaque déploiement (`data/backups/`, 10 dernières)
+- [ ] Copie quotidienne → chiffrement `BACKUP_KEY` → Google Drive (rclone)
 - [ ] Rétention 30 j + 12 mensuelles
 - [ ] Workflows « Sauvegarde » et « Test de restauration »
-- [ ] Sauvegarde automatique avant chaque migration de schéma
 - [ ] *(moi)* `BACKUP_KEY` dans mon gestionnaire de mots de passe
 
-## Phase 8 — Belfius + récurrents (deuxième temps)
+## Phase 8 — Belfius + récurrents
 
-([analyse-depenses.md](analyse-depenses.md) §6)
+([analyse-depenses.md](analyse-depenses.md) §6, [connecteur-ia.md](connecteur-ia.md) §4 bis)
+Belfius = **PDF uniquement** (pas d'export CSV).
 
-- [ ] *(moi)* Récupérer un export Belfius (CSV de préférence, sinon PDF) pour écrire le parseur
-- [ ] Parseur Belfius (`models/parsers/belfius_*`), compte `belfius`
+- [ ] Compte `belfius` (migration) + colonne compte dans l'interface
+- [ ] Import par Claude via MCP (`import_transactions`, contrôle du solde final) — voie recommandée
+- [ ] *(moi)* Fournir un ou deux relevés PDF Belfius pour le premier import
+- [ ] Parseur PDF Belfius dans l'appli — seulement si l'import devient régulier
 - [ ] Détection des virements Belfius ↔ TR → `interne`
 - [ ] Catégories « charges fixes » (prêts, énergie, assurances, télécom)
 - [ ] Table `recurring` + détection automatique + confirmation
@@ -137,22 +147,16 @@ si possible, au plus tard ici.
 
 ## Plus tard / idées
 
-- [ ] WebAuthn (empreinte du téléphone) en plus / à la place du TOTP
-- [ ] Partage Android → Check Trade (envoyer un PDF de relevé depuis l'appli Belfius / Drive)
+- [ ] Code Google Authenticator (TOTP) ou passkey en second facteur, si un jour utile
+- [ ] Partage Android → Check Trade (envoyer un PDF de relevé)
 - [ ] Revenus et taux d'épargne mensuel
-- [ ] Positions / portefeuille Trade Republic (hors dépenses, `pytr portfolio`)
+- [ ] Positions / portefeuille Trade Republic (`pytr portfolio`)
 
 ---
 
 ## Docs à écrire / tenir à jour
 
-- [x] README.md (cible du projet)
-- [x] TODO.md (ce fichier)
-- [x] CLAUDE.md (orientation Claude Code)
-- [x] donnees-sqlite.md
-- [x] analyse-depenses.md
-- [x] application-smartphone.md
-- [x] connecteur-ia.md
-- [x] exploitation-securite.md
+- [x] README.md, TODO.md, CLAUDE.md
+- [x] donnees-sqlite.md, analyse-depenses.md, application-smartphone.md, connecteur-ia.md, exploitation-securite.md
 - [ ] SECURITY_NOTES.md : mettre à jour (déploiement VPS réel, chemins Linux, plus de CSV chiffré)
-- [ ] code-uml.md (flux : synchro TR → base, import PDF, requête d'analyse) — quand le code de la phase 2 existe
+- [ ] code-uml.md (flux : synchro TR → base, import PDF, requête d'analyse)
