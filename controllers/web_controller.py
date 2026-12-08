@@ -15,6 +15,31 @@ def index():
     return send_from_directory(str(VIEWS_DIR), "index.html")
 
 
+@web_bp.route("/installer")
+def installer():
+    """Page publique : comment installer l'appli sur le téléphone."""
+    return send_from_directory(str(VIEWS_DIR), "installer.html")
+
+
+@web_bp.route("/offline")
+def offline():
+    return send_from_directory(str(VIEWS_DIR), "offline.html")
+
+
+@web_bp.route("/manifest.webmanifest")
+def manifest():
+    return send_from_directory(str(VIEWS_DIR), "manifest.webmanifest",
+                               mimetype="application/manifest+json", max_age=3600)
+
+
+@web_bp.route("/sw.js")
+def service_worker():
+    """Servi à la racine pour couvrir tout le site ; jamais mis en cache (mises à jour immédiates)."""
+    resp = send_from_directory(str(VIEWS_DIR), "sw.js", mimetype="text/javascript", max_age=0)
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @web_bp.route("/ancien")
 def legacy():
     """Ancienne interface, gardée le temps de valider la nouvelle."""

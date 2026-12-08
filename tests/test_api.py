@@ -101,3 +101,14 @@ def test_data_and_fixed(logged_client, repo):
 def test_data_requires_login_too(client):
     assert client.get("/api/data").status_code == 401
     assert client.post("/api/fixed", json={"merchant": "x", "fixed": True}).status_code == 401
+
+
+def test_pwa_public_files(client):
+    m = client.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.get_json(force=True)["display"] == "standalone"
+    for icon in m.get_json(force=True)["icons"]:
+        assert client.get(icon["src"]).status_code == 200
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200 and "javascript" in sw.mimetype and "/api/" in sw.get_data(as_text=True)
+    assert client.get("/installer").status_code == 200
+    assert client.get("/offline").status_code == 200

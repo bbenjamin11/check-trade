@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F3F4F6">
+<title>Installer Check Trade</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<style>
+body{margin:0;min-height:100vh;background:#F3F4F6;color:#111827;font-family:Inter,system-ui,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:440px;padding:40px 20px;display:flex;flex-direction:column;gap:20px;box-sizing:border-box}
+.card{background:#fff;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:26px} p{margin:0;color:#5B6472;line-height:1.5}
+ol{margin:0;padding-left:20px;line-height:1.8}
+.btn{min-height:52px;border:0;border-radius:14px;background:#2F5BEA;color:#fff;font:inherit;font-size:16px;font-weight:600;text-decoration:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.btn.ghost{background:#fff;color:#2F5BEA;border:1px solid #D1D5DB}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+    <img src="/static/icons/icon-192.png" width="80" height="80" alt="">
+    <h1>Installer Check Trade</h1>
+    <p>L'appli s'ouvre en plein écran depuis l'écran d'accueil, comme une vraie appli.</p>
+  </div>
+
+  <div id="c-installed" class="card hidden"><b>✓ Check Trade est installée</b><p>Ouvre-la depuis ton écran d'accueil.</p>
+    <a class="btn" href="/">Ouvrir</a></div>
+
+  <div id="c-inapp" class="card hidden"><b>Ouvre ce lien dans Chrome</b>
+    <p>Ce navigateur (Messenger, WhatsApp, Gmail…) ne permet pas d'installer d'appli. Menu ⋮ → « Ouvrir dans Chrome », ou copie le lien.</p>
+    <button class="btn ghost" id="copy" type="button">Copier le lien</button></div>
+
+  <div id="c-prompt" class="card hidden"><b>Prêt à installer</b>
+    <button class="btn" id="install" type="button">Installer l'appli</button></div>
+
+  <div id="c-ios" class="card hidden"><b>Sur iPhone (Safari)</b>
+    <ol><li>Touche le bouton Partager (carré avec une flèche).</li><li>« Sur l'écran d'accueil ».</li><li>« Ajouter ».</li></ol></div>
+
+  <div id="c-manual" class="card"><b>Sur Android (Chrome)</b>
+    <ol><li>Menu <b>⋮</b> en haut à droite.</li><li><b>« Ajouter à l'écran d'accueil »</b> puis <b>« Installer »</b>.</li></ol>
+    <p>Si Chrome affiche « Impossible d'installer », recharge la page une fois puis réessaie.</p></div>
+
+  <a class="btn ghost" href="/">Continuer dans le navigateur</a>
+</main>
+<script>
+"use strict";
+const show = (id) => document.getElementById(id).classList.remove("hidden");
+const hide = (id) => document.getElementById(id).classList.add("hidden");
+const ua = navigator.userAgent;
+if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) { show("c-installed"); hide("c-manual"); }
+else if (/FBAN|FBAV|Instagram|WhatsApp|Messenger|Line\/|GSA\/|; wv\)/i.test(ua)) { show("c-inapp"); hide("c-manual"); }
+else if (/iPhone|iPad/i.test(ua)) { show("c-ios"); hide("c-manual"); }
+document.getElementById("copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(location.href); document.getElementById("copy").textContent = "Lien copié ✓"; } catch (e) { prompt("Copie ce lien :", location.href); }
+});
+let deferred = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; show("c-prompt"); });
+document.getElementById("install").addEventListener("click", async () => {
+  if (!deferred) return;
+  deferred.prompt(); const r = await deferred.userChoice; deferred = null;
+  hide("c-prompt"); if (r.outcome === "accepted") { show("c-installed"); hide("c-manual"); }
+});
+window.addEventListener("appinstalled", () => { hide("c-prompt"); hide("c-manual"); show("c-installed"); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+</script>
+</body>
+</html>

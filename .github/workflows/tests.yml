@@ -43,5 +43,9 @@ jobs:
           check /api/export.csv 401
           check /api/data 401
           check /ancien 200
+          check /installer 200
+          check /manifest.webmanifest 200
+          check /sw.js 200
+          check /static/icons/icon-512.png 200
       - if: failure()
         run: docker logs ct

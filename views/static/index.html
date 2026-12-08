@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#F3F4F6">
 <meta name="robots" content="noindex, nofollow">
 <title>Check Trade</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
 :root{
   --bg:#F3F4F6; --card:#FFFFFF; --ink:#111827; --muted:#5B6472; --line:#E5E7EB; --soft:#F3F4F6;
@@ -172,6 +176,7 @@ svg.chart{width:100%;height:auto;display:block}
     <button class="btn primary block" type="submit">Entrer</button>
     <span class="sub" style="text-align:center">Reste connecté 30 jours sur cet appareil.</span>
   </form>
+  <a href="/installer" style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px">Installer l'appli sur ce téléphone</a>
 </section>
 
 <!-- ================= Application ================= -->
@@ -854,6 +859,7 @@ function addSheet() {
     <button class="menuitem" data-action="sync"><span class="ico" style="background:#DBEAFE;color:#1D4ED8">${svg("sync")}</span><span><b>Synchroniser Trade Republic</b><small>${at ? "Dernière synchro : " + at.toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "short" }) : "Jamais synchronisé"}</small></span></button>
     <button class="menuitem" data-action="pdf"><span class="ico" style="background:#FFEDD5;color:#C2410C">${svg("pdf")}</span><span><b>Importer un relevé PDF</b><small>Trade Republic · les doublons sont ignorés</small></span></button>
     <button class="menuitem" data-action="manual"><span class="ico" style="background:#DCFCE7;color:#15803D">${svg("pen")}</span><span><b>Saisir une opération</b><small>Espèces, oubli, autre banque</small></span></button>
+    ${matchMedia("(display-mode: standalone)").matches ? "" : `<a class="menuitem" href="/installer"><span class="ico" style="background:#E0E7FF;color:#3730A3">${svg("phone")}</span><span><b>Installer l'appli</b><small>Icône sur l'écran d'accueil, plein écran</small></span></a>`}
     <a class="menuitem" href="/api/export.csv"><span class="ico" style="background:var(--soft);color:#374151">${svg("down")}</span><span><b>Exporter en CSV</b><small>Toutes les opérations, ouvrable dans Excel</small></span></a>
     <button class="menuitem" data-action="dedupe"><span class="ico" style="background:var(--soft);color:#374151">${svg("broom")}</span><span><b>Nettoyer les doublons</b><small>Supprime les opérations en double</small></span></button>
     <a class="menuitem" href="/ancien"><span class="ico" style="background:var(--soft);color:#374151">${svg("old")}</span><span><b>Ancienne interface</b><small>Le temps de valider la nouvelle</small></span></a>
@@ -1137,9 +1143,16 @@ $("login-form").addEventListener("submit", async (e) => {
 });
 
 (async () => {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   try {
     const s = await api("/api/auth/status");
-    if (s.authenticated) await showApp(); else showLogin();
+    if (!s.authenticated) return showLogin();
+    // Raccourcis de l'appli installée : /?tab=todo|ana|tx, /?action=sync
+    const q = new URLSearchParams(location.search);
+    if (["tx", "ana", "todo"].includes(q.get("tab"))) S.view = q.get("tab");
+    await showApp();
+    if (q.get("action") === "sync") syncSheet();
+    if (q.has("tab") || q.has("action")) history.replaceState(null, "", "/");
   } catch (e) { showLogin(); }
 })();
 </script>

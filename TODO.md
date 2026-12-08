@@ -116,9 +116,9 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 
 ([application-smartphone.md](application-smartphone.md))
 
-- [ ] Manifeste + icônes (dont maskable) + raccourcis
-- [ ] Service worker (statique seulement, jamais `/api/*`) + page hors ligne
-- [ ] Page publique `/installer`
+- [x] Manifeste + icônes (dont maskable, `scripts/make_icons.py`) + raccourcis (À classer, Analyse, Synchro TR)
+- [x] Service worker (statique seulement, jamais `/api/*`) + page hors ligne
+- [x] Page publique `/installer` (bouton d'installation, navigateur intégré, iPhone)
 - [ ] `notify/` : Web Push VAPID (`pywebpush`), `push_subscriptions`, `notifications_log`
 - [ ] Réglages : activer, choisir les types, « Envoyer un test »
 - [ ] Notifications : synchro TR > 7 j, déploiement réussi, serveur démarré, 3 connexions ratées,

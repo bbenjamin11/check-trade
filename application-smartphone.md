@@ -22,10 +22,10 @@ Cible : **Android + Chrome** (mon téléphone). iPhone non visé (fonctionnerait
 | Élément | Fichier | Remarque |
 |---|---|---|
 | Manifeste | `views/static/manifest.webmanifest` (servi à `/manifest.webmanifest`) | `name`, `short_name: "Check Trade"`, `display: standalone`, `start_url: "/?source=pwa"`, `theme_color`, icônes 192 / 512 + **maskable** |
-| Service worker | `/sw.js` (servi **à la racine** pour couvrir tout le site) | cache des fichiers statiques (CSS, JS, Chart.js, icônes) ; **jamais** de cache des réponses `/api/*` (données perso) |
-| Hors ligne | page `offline.html` « Pas de connexion — Réessayer » | |
-| Raccourcis (appui long) | `shortcuts` du manifeste | « Ce qui augmente », « À classer », « Synchro TR » |
-| Icônes | `views/static/icons/` | à dessiner (simple : 💶 ou « CT ») |
+| Service worker | `/sw.js` (servi **à la racine** pour couvrir tout le site) | ✅ en place : réseau d'abord pour les pages (hors ligne → `/offline`), icônes en cache ; **jamais** de cache des réponses `/api/*` (données perso) |
+| Hors ligne | page `offline.html` (servie à `/offline`) « Pas de connexion — Réessayer » | ✅ |
+| Raccourcis (appui long) | `shortcuts` du manifeste | ✅ « À classer » (`/?tab=todo`), « Analyse » (`/?tab=ana`), « Synchro TR » (`/?action=sync`) |
+| Icônes | `views/static/icons/` | ✅ barres blanches sur fond bleu, générées par `scripts/make_icons.py` (192 / 512, maskable, apple-touch, favicon) |
 
 Conditions pour que Chrome propose « Installer l'appli » : HTTPS ✅ (Let's Encrypt), manifeste
 valide, service worker avec gestionnaire `fetch`.
