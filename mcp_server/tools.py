@@ -238,6 +238,7 @@ def list_uncategorized(conn, args, ctx):
               "min_amount_eur": {"type": "number", "minimum": 0, "description": "Minimum absolute amount."},
               "max_amount_eur": {"type": "number", "minimum": 0, "description": "Maximum absolute amount."},
               "direction": {"type": "string", "enum": ["out", "in", "all"], "default": "all"},
+              "account": {"type": "string", "enum": ["tr", "belfius"], "description": "Only this account (tr = Trade Republic)."},
               "uncategorized_only": {"type": "boolean", "default": False},
               "include_excluded": {"type": "boolean", "default": True,
                                    "description": "Include cancelled / internal transactions (flagged by status)."},
@@ -256,6 +257,8 @@ def search_transactions(conn, args, ctx):
         if not in_period(r, start, end) or (cat and r["category"] != cat):
             continue
         if args["direction"] == "out" and a >= 0 or args["direction"] == "in" and a <= 0:
+            continue
+        if args.get("account") and r["account"] != args["account"]:
             continue
         if args["uncategorized_only"] and r["category"] != DIVERS:
             continue

@@ -295,7 +295,7 @@ async function api(path, opts = {}) {
 const S = {
   tx: [], categories: [], fixedManual: {}, tr: {}, version: "",
   view: "home",
-  f: { q: "", month: "", cat: "", dir: "out", excl: false, limit: 200 },
+  f: { q: "", month: "", cat: "", acc: "", dir: "out", excl: false, limit: 200 },
   ana: { period: "m", ref: "avg" },
   todoTab: "divers", recQ: "",
   today: new Date(),
@@ -508,6 +508,7 @@ function filteredTx() {
     if (!f.excl && isExcluded(t)) return false;
     if (f.month && t.m !== f.month) return false;
     if (f.cat && t.category !== f.cat) return false;
+    if (f.acc && t.account !== f.acc) return false;
     if (f.dir === "out" && t.amount_cents >= 0) return false;
     if (f.dir === "in" && t.amount_cents <= 0) return false;
     if (q) {
@@ -527,6 +528,7 @@ function renderTx() {
     <div class="filters">
       <select id="tx-month" aria-label="Mois"><option value="">Tous les mois</option>${months.map((m) => `<option value="${m}" ${m === f.month ? "selected" : ""}>${monthLabel(m, true)}</option>`).join("")}</select>
       <select id="tx-cat" aria-label="Catégorie"><option value="">Toutes catégories</option>${S.categories.map((c) => `<option ${c === f.cat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      ${S.accounts.length > 1 ? `<select id="tx-acc" aria-label="Compte"><option value="">Tous les comptes</option>${S.accounts.map((a) => `<option value="${esc(a.code)}" ${a.code === f.acc ? "selected" : ""}>${esc(a.label)}</option>`).join("")}</select>` : ""}
       <select id="tx-dir" aria-label="Sens"><option value="out" ${f.dir === "out" ? "selected" : ""}>Sorties</option><option value="in" ${f.dir === "in" ? "selected" : ""}>Entrées</option><option value="all" ${f.dir === "all" ? "selected" : ""}>Tout</option></select>
       <button id="tx-excl" class="chip ${f.excl ? "on" : ""}" aria-pressed="${f.excl}">${f.excl ? "✓ " : ""}Annulées / internes</button>
     </div>
@@ -558,11 +560,12 @@ function renderTxList() {
   }).join("") + (rows.length > shown.length ? `<button class="btn" id="tx-more">Afficher ${Math.min(200, rows.length - shown.length)} de plus (${rows.length - shown.length} restantes)</button>` : "");
 }
 
+const accLabel = (code) => (S.accounts.find((a) => a.code === code) || { label: code }).label;
 function txRow(t) {
   const name = t.merchant || t.description || t.type;
   const excl = isExcluded(t);
   const st = t.status === ST_CANCELLED ? "Annulée · " : t.status === ST_INTERNAL ? "Interne · " : "";
-  const fixed = S.fixedSet.has(t.merchant) ? " · fixe" : "";
+  const fixed = (S.fixedSet.has(t.merchant) ? " · fixe" : "") + (S.accounts.length > 1 && t.account && t.account !== "tr" ? " · " + accLabel(t.account) : "");
   return `<button class="txrow ${excl ? "excl" : ""}" data-tx="${t.id}">
     <span class="avatar" style="background:${catColor(t.category)}22">${esc([...name][0] || "?")}</span>
     <span class="txmain"><span>${esc(name)}</span><span style="${t.category === DIVERS ? "color:var(--up)" : ""}">${st}${esc(t.category === DIVERS ? "À classer" : t.category)}${fixed}</span></span>
@@ -1166,6 +1169,7 @@ document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "tx-month") { S.f.month = t.value; S.f.limit = 200; renderTxList(); }
   if (t.id === "tx-cat") { S.f.cat = t.value; S.f.limit = 200; renderTxList(); }
+  if (t.id === "tx-acc") { S.f.acc = t.value; S.f.limit = 200; renderTxList(); }
   if (t.id === "tx-dir") { S.f.dir = t.value; S.f.limit = 200; renderTxList(); }
   if (t.dataset.setcat !== undefined && t.value) { closeSheet(); setCategory(t.dataset.setcat, t.value); }
 });

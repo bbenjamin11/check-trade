@@ -161,7 +161,7 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 Belfius = **PDF uniquement** (pas d'export CSV).
 
 - [x] Compte `belfius` (migration 3, `import_id` pour annuler un import) ; solde Belfius sur l'accueil, type « Belfius » sur chaque ligne
-- [ ] Filtre par compte dans Dépenses
+- [x] Filtre par compte dans Dépenses (affiché dès qu'il y a 2 comptes) + `account` dans `search_transactions`
 - [x] Import par Claude via MCP (`import_transactions`, contrôle du solde final) — voie recommandée
 - [ ] *(moi)* Fournir un ou deux relevés PDF Belfius pour le premier import
 - [ ] Parseur PDF Belfius dans l'appli — seulement si l'import devient régulier
