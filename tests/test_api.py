@@ -81,3 +81,23 @@ def test_dedupe(logged_client, repo):
     repo.save_rows([ROW, legacy], source="test")
     r = logged_client.post("/api/maintenance/dedupe")
     assert r.get_json()["removed"] == 1 and repo.count() == 1
+
+
+def test_data_and_fixed(logged_client, repo):
+    assert logged_client.get("/api/data").get_json()["transactions"] == []
+    repo.save_rows([ROW], source="test")
+    d = logged_client.get("/api/data").get_json()
+    t = d["transactions"][0]
+    assert t["amount_cents"] == -500 and t["date"] == "2026-01-05" and t["merchant"] == "Amazon"
+    assert "❓ Divers" in d["categories"] and d["fixed"] == {"merchants": {}}
+
+    assert logged_client.post("/api/fixed", json={"merchant": "Amazon", "fixed": True}).status_code == 200
+    assert logged_client.get("/api/data").get_json()["fixed"]["merchants"] == {"Amazon": True}
+    logged_client.post("/api/fixed", json={"merchant": "Amazon", "fixed": None})
+    assert logged_client.get("/api/data").get_json()["fixed"]["merchants"] == {}
+    assert logged_client.post("/api/fixed", json={"merchant": "", "fixed": True}).status_code == 400
+
+
+def test_data_requires_login_too(client):
+    assert client.get("/api/data").status_code == 401
+    assert client.post("/api/fixed", json={"merchant": "x", "fixed": True}).status_code == 401

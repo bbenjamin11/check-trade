@@ -1,2822 +1,1147 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Trade Republic — Analyse</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/hammerjs@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F3F4F6">
+<meta name="robots" content="noindex, nofollow">
+<title>Check Trade</title>
+<style>
+:root{
+  --bg:#F3F4F6; --card:#FFFFFF; --ink:#111827; --muted:#5B6472; --line:#E5E7EB; --soft:#F3F4F6;
+  --accent:#2F5BEA; --accent-soft:#EEF2FF; --accent-ink:#1E3A8A;
+  --up:#C2410C; --up-bar:#FB923C; --down:#1D4ED8; --ok-bg:#DCFCE7; --ok-ink:#14532D;
+  --warn-bg:#FEF3C7; --warn-ink:#78350F; --bad-bg:#9A3412;
+  --r:20px; --font:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent);text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.hidden{display:none!important}
+h1{margin:0;font-size:24px;font-weight:700}
+h2{margin:0;font-size:17px;font-weight:600}
+.sub{font-size:13px;color:var(--muted)}
+.card{background:var(--card);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.row-between{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #D1D5DB;background:#fff;font-size:15px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.block{width:100%;min-height:50px;font-size:16px}
+.btn:disabled{opacity:.5;cursor:default}
+.link{background:none;border:0;color:var(--accent);font-size:14px;min-height:36px;padding:0}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid #D1D5DB;background:#fff;font-size:13px;white-space:nowrap}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.suggest{background:var(--accent-soft);border-color:#A5B4FC;font-weight:600}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:#E5E7EB;border-radius:12px;padding:3px}
+.seg button{min-height:40px;border:0;border-radius:10px;background:transparent;font-size:14px}
+.seg button.on{background:#fff;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+.field input,.field select,.select{min-height:46px;border:1px solid #D1D5DB;border-radius:12px;padding:0 12px;font-size:16px;font-weight:400;background:#fff;width:100%}
+.bar{height:8px;border-radius:4px;background:var(--soft);position:relative}
+.bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.badge{font-size:11px;padding:3px 8px;border-radius:10px;font-weight:600;white-space:nowrap}
+.b-down{background:#DBEAFE;color:var(--accent-ink)} .b-ok{background:var(--ok-bg);color:var(--ok-ink)}
+.b-warn{background:var(--warn-bg);color:var(--warn-ink)} .b-bad{background:var(--bad-bg);color:#fff}
+.empty{padding:24px;text-align:center;color:var(--muted);font-size:14px}
 
-    :root {
-      --bg:       #0b0b10;
-      --surface:  #13131f;
-      --surface2: #1a1a2e;
-      --border:   #252540;
-      --accent:   #a78bfa;
-      --accent2:  #6366f1;
-      --pos:      #4ade80;
-      --neg:      #f87171;
-      --text:     #e2e2f0;
-      --muted:    #6b6b8a;
-      /* Ajout : couleurs spéculatives pour nouvelles fonctionnalités potentielles */
-      --info:   #38bdf8;
-      --warn:   #fbbf24;
-      --debug:  #818cf8;
-    }
+/* ---- connexion */
+#login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:28px;padding:24px}
+#login form{width:100%;max-width:380px}
+.logo{width:64px;height:64px;border-radius:18px;background:var(--accent);display:flex;align-items:center;justify-content:center}
 
-    body {
-      font-family: "Segoe UI", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-    }
+/* ---- squelette */
+#app{display:flex;min-height:100vh}
+#side{display:none}
+#main{flex:1;min-width:0;padding:20px 16px 110px;max-width:1280px;margin:0 auto;width:100%}
+.view{display:flex;flex-direction:column;gap:14px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:22px;background:#fff;border:1px solid var(--line);font-size:13px;color:var(--ink)}
+.dot{width:8px;height:8px;border-radius:4px;background:#16A34A;flex:none}
+#tabbar{position:fixed;left:0;right:0;bottom:0;height:calc(72px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;z-index:20}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--muted);min-height:44px;justify-content:center;background:none;border:0;position:relative}
+.tab.on{color:var(--accent);font-weight:600}
+.fab{justify-self:center;width:54px;height:54px;border-radius:27px;background:var(--accent);color:#fff;border:0;display:flex;align-items:center;justify-content:center;margin-top:-24px;box-shadow:0 6px 16px rgba(47,91,234,.35)}
+.count{position:absolute;top:0;left:54%;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--up);color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.desk-only{display:none!important}
 
-    /* ── Header ── */
-    header {
-      background: linear-gradient(135deg, #13131f 0%, #1a1020 100%);
-      border-bottom: 1px solid var(--border);
-      padding: 1.5rem 2rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      backdrop-filter: blur(12px);
-    }
-    header h1 {
-      font-size: 1.4rem;
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      letter-spacing: -0.02em;
-    }
-    header h1 span { color: var(--text); font-weight: 300; }
+/* ---- accueil */
+.hero{background:var(--ink);color:#fff;border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:10px}
+.hero .big{font-size:40px;font-weight:700;letter-spacing:-.5px}
+.hero .light{color:#C7CBD3;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpi{background:#fff;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.kpi b{font-size:18px}
+.banner{display:flex;align-items:center;gap:12px;background:var(--accent-soft);border-radius:16px;padding:14px 16px;color:var(--accent-ink);min-height:44px;border:0;text-align:left;width:100%;font-size:15px}
+.months{display:flex;align-items:flex-end;gap:8px;height:150px}
+.months button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;background:none;border:0;padding:0;color:var(--muted);font-size:11px}
+.months i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:#C7D2FE}
+.months button.cur i{background:var(--accent)}
+.rise{display:flex;flex-direction:column;gap:6px;background:none;border:0;padding:0;text-align:left;width:100%}
 
-    .header-actions {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 0.35rem;
-    }
-    .header-top-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    #btn-upload-pdf {
-      background: var(--surface2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      width: 42px;
-      height: 42px;
-      border-radius: 10px;
-      font-size: 1.35rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: border-color 0.2s, color 0.2s, transform 0.1s;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      line-height: 1;
-    }
-    #btn-upload-pdf:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
-    #btn-upload-pdf:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-    #btn-tr-sync {
-      background: var(--surface2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      height: 42px;
-      padding: 0 0.95rem;
-      border-radius: 10px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: border-color 0.2s, color 0.2s, transform 0.1s;
-    }
-    #btn-tr-sync:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
-    #btn-tr-sync:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-    #tr-sync-modal {
-      position: fixed; inset: 0; z-index: 100;
-      background: rgba(0,0,0,0.55);
-      display: none; align-items: center; justify-content: center;
-    }
-    #tr-sync-modal.is-open { display: flex; }
-    #tr-sync-modal .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 1.6rem 1.8rem;
-      width: min(420px, 92vw);
-      box-shadow: 0 12px 40px rgba(0,0,0,0.4);
-    }
-    #tr-sync-modal h3 { margin: 0 0 0.4rem 0; font-size: 1.1rem; }
-    #tr-sync-modal .warn {
-      font-size: 0.78rem; color: var(--muted);
-      background: rgba(255, 200, 0, 0.06);
-      border: 1px solid rgba(255, 200, 0, 0.2);
-      padding: 0.5rem 0.7rem; border-radius: 8px;
-      margin: 0.5rem 0 1rem;
-      line-height: 1.45;
-    }
-    #tr-sync-modal label { display: block; font-size: 0.78rem; color: var(--muted); margin: 0.7rem 0 0.25rem; }
-    #tr-sync-modal input {
-      width: 100%; box-sizing: border-box;
-      background: var(--surface2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px;
-      padding: 0.55rem 0.7rem; font-size: 0.95rem;
-    }
-    #tr-sync-modal input:focus { outline: none; border-color: var(--accent); }
-    #tr-sync-modal .actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
-    #tr-sync-modal button.primary {
-      flex: 1;
-      background: linear-gradient(135deg, var(--accent2), var(--accent));
-      color: #fff; border: none; border-radius: 10px;
-      padding: 0.7rem; font-weight: 600; cursor: pointer;
-    }
-    #tr-sync-modal button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    #tr-sync-modal button.secondary {
-      background: transparent; color: var(--muted);
-      border: 1px solid var(--border); border-radius: 10px;
-      padding: 0.7rem 1rem; cursor: pointer;
-    }
-    #tr-sync-status { font-size: 0.82rem; margin-top: 0.6rem; min-height: 1em; }
-    #tr-sync-status.ok { color: #4ade80; }
-    #tr-sync-status.err { color: #f87171; }
-    #btn-logout {
-      background: var(--surface2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      height: 42px;
-      padding: 0 0.95rem;
-      border-radius: 10px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-      align-self: flex-end;
-      transition: border-color 0.2s, color 0.2s, transform 0.1s;
-    }
-    #btn-logout:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
-    #upload-status {
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-top: 0.25rem;
-      text-align: right;
-    }
+/* ---- dépenses */
+.search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:0 12px;min-height:46px}
+.search input{flex:1;border:0;outline:0;font-size:16px;background:transparent;min-width:0}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters select{min-height:38px;border:1px solid #D1D5DB;border-radius:19px;padding:0 10px;background:#fff;font-size:13px;max-width:100%}
+.daylabel{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:var(--muted);padding:4px 4px 0;text-transform:uppercase;letter-spacing:.4px}
+.list{background:#fff;border-radius:16px;overflow:hidden}
+.txrow{width:100%;display:flex;align-items:center;gap:12px;padding:10px 14px;min-height:60px;border:0;border-bottom:1px solid var(--soft);background:#fff;text-align:left}
+.txrow:last-child{border-bottom:0}
+.txrow.excl{opacity:.5}
+.avatar{width:36px;height:36px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex:none;color:var(--ink)}
+.txmain{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.txmain span:first-child{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.txmain span:last-child{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{font-size:15px;font-weight:600;white-space:nowrap}
+.amt.in{color:var(--down)}
 
-    /* ── Layout principal ── */
-    main { padding: 2rem; max-width: 1600px; margin: 0 auto; }
+/* ---- analyse */
+.donutwrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.donut{flex:none;width:140px;height:140px;border-radius:70px;display:flex;align-items:center;justify-content:center}
+.donut>div{width:86px;height:86px;border-radius:43px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.legend{flex:1;min-width:160px;display:flex;flex-direction:column;gap:6px}
+.legend div{display:flex;align-items:center;gap:8px;font-size:12px}
+.legend span:nth-child(2){flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sq{flex:none;width:10px;height:10px;border-radius:3px}
+.catrow{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--soft);background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;width:100%}
+.catbar{position:relative;height:10px;border-radius:5px;background:var(--soft)}
+.catbar>i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.catbar>b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.grid{display:grid;grid-template-columns:96px repeat(6,minmax(0,1fr));gap:4px;font-size:11px}
+.grid span{min-height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.grid span.lab{justify-content:flex-start;font-weight:500;text-overflow:ellipsis}
+.fx{display:flex;align-items:center;gap:10px;min-height:48px;border-top:1px solid var(--soft)}
+.tick{flex:none;width:22px;height:22px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border:1px solid #D1D5DB}
+.tick.paid{background:var(--ok-bg);color:var(--ok-ink);border-color:var(--ok-bg)}
+.iconbtn{width:36px;height:36px;border-radius:18px;border:0;background:var(--soft);display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+svg.chart{width:100%;height:auto;display:block}
+.lgd{display:flex;gap:16px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.lgd span{display:flex;align-items:center;gap:6px}
 
-    /* ── KPIs ── */
-    #kpis {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 1rem;
-      margin-bottom: 2rem;
-    }
-    .kpi {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 1.3rem 1rem;
-      text-align: center;
-      position: relative;
-      overflow: hidden;
-      transition: border-color 0.2s;
-    }
-    .kpi::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(135deg, rgba(167,139,250,0.06), transparent);
-      pointer-events: none;
-    }
-    .kpi:hover { border-color: var(--accent); }
-    .kpi .val { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
-    .kpi .lbl { font-size: 0.72rem; color: var(--muted); margin-top: 0.35rem; text-transform: uppercase; letter-spacing: 0.05em; }
+/* ---- feuille (bottom sheet / panneau) */
+#scrim{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:40}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:92vh;overflow:auto;background:#fff;border-radius:24px 24px 0 0;padding:12px 20px calc(24px + env(safe-area-inset-bottom));z-index:41;display:flex;flex-direction:column;gap:14px}
+.grab{align-self:center;width:40px;height:4px;border-radius:2px;background:#D1D5DB;flex:none}
+.sheethead{display:flex;align-items:center;gap:8px}
+.sheethead h2{font-size:20px;flex:1}
+.menuitem{width:100%;display:flex;align-items:center;gap:14px;min-height:64px;padding:8px 4px;border:0;border-bottom:1px solid var(--soft);background:#fff;text-align:left;color:var(--ink)}
+.menuitem:last-child{border-bottom:0}
+.ico{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+.menuitem b{display:block;font-size:16px;font-weight:600}
+.menuitem small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.msg{border-radius:14px;padding:12px 14px;font-size:14px}
+.msg.ok{background:var(--ok-bg);color:var(--ok-ink)} .msg.err{background:#FEE2E2;color:#7F1D1D} .msg.info{background:var(--accent-soft);color:var(--accent-ink)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:#fff;padding:12px 16px;border-radius:12px;font-size:14px;z-index:60;max-width:calc(100% - 32px)}
 
-    /* ── Grid graphiques ── */
-    .section-title {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--muted);
-      margin: 2.5rem 0 1rem;
-      padding-left: 0.2rem;
-      border-left: 3px solid var(--accent2);
-      padding-left: 0.6rem;
-    }
-
-    .charts-grid {
-      display: grid;
-      grid-template-columns: repeat(12, 1fr);
-      gap: 1.25rem;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 1.5rem;
-      transition: border-color 0.2s;
-    }
-    .card:hover { border-color: #3a3a5c; }
-    .card h2 {
-      font-size: 0.88rem;
-      color: #c4b5fd;
-      margin-bottom: 1.2rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      font-weight: 600;
-    }
-    .card canvas { max-height: 340px; }
-
-    /* Grille colonnes */
-    .col-12 { grid-column: span 12; }
-    .col-8  { grid-column: span 8; }
-    .col-4  { grid-column: span 4; }
-    .col-6  { grid-column: span 6; }
-    @media (max-width: 900px) {
-      .col-8, .col-4, .col-6, .col-12 { grid-column: span 12; }
-    }
-    @media (max-width: 600px) {
-      header {
-        padding: 0.9rem 1rem;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 0.75rem;
-      }
-      
-      header h1 {
-        font-size: 1.1rem;
-      }
-      
-      .header-actions {
-        align-items: stretch; /* pleine largeur */
-      }
-      .header-top-actions {
-        width: 100%;
-      }
-      
-      #btn-upload-pdf {
-        width: 44px;
-        height: 44px;
-        flex: 0 0 auto;
-      }
-      #btn-logout {
-        height: 44px;
-        flex: 1;
-        align-self: stretch;
-      }
-      
-      #upload-status {
-        text-align: center;
-        font-size: 0.72rem;
-      }
-    }
-
-
-    /* ── Hint zoom ── */
-    .zoom-hint {
-      font-size: 0.72rem;
-      color: var(--muted);
-      margin-bottom: 0.7rem;
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-    }
-    .zoom-hint kbd {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 0.1rem 0.4rem;
-      font-size: 0.68rem;
-      color: var(--accent);
-    }
-    #btn-reset-zoom {
-      margin-left: auto;
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      color: var(--accent);
-      padding: 0.2rem 0.6rem;
-      border-radius: 6px;
-      font-size: 0.72rem;
-      cursor: pointer;
-    }
-    #btn-reset-zoom:hover { border-color: var(--accent); }
-
-    /* ── D3 Donut ── */
-    #d3-wrap, .d3-wrap {
-      display: flex;
-      align-items: center;
-      gap: 1.5rem;
-      flex-wrap: nowrap;
-    }
-    #d3-donut-container, .d3-donut-container { flex: 0 0 220px; }
-    #d3-donut, #d3-donut-month, #d3-donut-6m { width: 220px; height: 220px; }
-    #d3-legend, #d3-legend-month, #d3-legend-6m {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 0.3rem;
-      font-size: 0.8rem;
-
-      max-height: 300px;
-      overflow-y: auto;
-    }
-    .d3-legend-item {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      padding: 0.25rem 0.5rem;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .d3-legend-item:hover { background: var(--surface2); }
-    .d3-legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
-    .d3-legend-name { flex: 1; color: var(--text); }
-    .d3-legend-amt { color: var(--neg); font-weight: 600; font-size: 0.78rem; }
-
-    /* ── Tableau mensuel ── */
-    .monthly-table-wrap { overflow-x: auto; margin-top: 1.2rem; border-radius: 10px; border: 1px solid var(--border); }
-    .monthly-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    .monthly-table thead tr { background: var(--surface2); }
-    .monthly-table th {
-      padding: 0.6rem 1rem;
-      color: var(--muted);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      text-align: right;
-      font-weight: 600;
-    }
-    .monthly-table th:first-child { text-align: left; }
-    .monthly-table td { padding: 0.5rem 1rem; text-align: right; border-top: 1px solid var(--border); }
-    .monthly-table td:first-child { text-align: left; font-weight: 500; }
-    .monthly-table tbody tr { cursor: pointer; transition: background 0.15s; }
-    .monthly-table tbody tr:hover { background: var(--surface2); }
-    .monthly-table tbody tr.active-month { background: rgba(167,139,250,0.12); border-left: 3px solid var(--accent); }
-    .monthly-mini-card {
-      margin-top: 1rem;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0.8rem;
-      background: var(--surface2);
-      cursor: pointer;
-    }
-    .monthly-mini-title {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      color: #c4b5fd;
-      font-size: 0.82rem;
-      margin-bottom: 0.65rem;
-    }
-    .monthly-mini-wrap { max-height: 220px; overflow: auto; transition: max-height 0.2s ease; }
-    .monthly-mini-card.expanded .monthly-mini-wrap { max-height: 65vh; }
-    .monthly-mini-hint { color: var(--muted); font-size: 0.72rem; }
-
-    /* ── Modal / drawer transactions mois ── */
-    #month-drawer {
-      position: fixed;
-      inset: 0;
-      z-index: 200;
-      display: none;
-    }
-    #month-drawer.open { display: flex; }
-    #drawer-backdrop {
-      position: absolute;
-      inset: 0;
-      background: rgba(0,0,0,0.6);
-      backdrop-filter: blur(4px);
-    }
-    #drawer-panel {
-      position: absolute;
-      right: 0;
-      top: 0;
-      bottom: 0;
-      width: min(780px, 95vw);
-      background: var(--surface);
-      border-left: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      animation: slideIn 0.25s ease;
-    }
-    @keyframes slideIn {
-      from { transform: translateX(100%); }
-      to   { transform: translateX(0); }
-    }
-    #drawer-header {
-      padding: 1.5rem;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    #drawer-header h3 { color: var(--accent); font-size: 1rem; }
-    #drawer-close {
-      background: none;
-      border: 1px solid var(--border);
-      color: var(--text);
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 1.1rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    #drawer-close:hover { border-color: var(--accent); color: var(--accent); }
-    #drawer-body { flex: 1; overflow-y: auto; padding: 1rem 1.5rem; }
-    #drawer-stats {
-      display: flex;
-      gap: 1rem;
-      margin-bottom: 1rem;
-      flex-wrap: wrap;
-    }
-    .drawer-stat {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.7rem 1rem;
-      flex: 1;
-      text-align: center;
-      min-width: 100px;
-    }
-    .drawer-stat .val { font-size: 1.1rem; font-weight: 700; }
-    .drawer-stat .lbl { font-size: 0.7rem; color: var(--muted); margin-top: 0.2rem; }
-
-    /* ── Tableau transactions (drawer + section) ── */
-    .tx-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    .tx-table thead tr { background: var(--surface2); position: sticky; top: 0; }
-    .tx-table th {
-      padding: 0.55rem 0.8rem;
-      color: var(--muted);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      font-weight: 600;
-      text-align: left;
-      white-space: nowrap;
-    }
-    .tx-table td {
-      padding: 0.5rem 0.8rem;
-      white-space: nowrap;
-      border-top: 1px solid var(--border);
-    }
-    .tx-table tbody tr:hover { background: var(--surface2); }
-    .tx-table .amt-in  { color: var(--pos); font-weight: 600; }
-    .tx-table .amt-out { color: var(--neg); font-weight: 600; }
-    .tx-table .desc-cell { max-width: 200px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 0.78rem; }
-
-    /* ── Récurrence ── */
-    #recurrence-section { margin-top: 2rem; }
-
-    #rec-search {
-      width: 100%;
-      max-width: 420px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.6rem 1rem;
-      color: var(--text);
-      font-size: 0.88rem;
-      margin-bottom: 1rem;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-    #rec-search:focus { border-color: var(--accent); }
-
-    .rec-table-wrap { border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
-    table.rec-group { width: 100%; border-collapse: collapse; }
-
-    .rec-thead th {
-      padding: 0.55rem 1rem;
-      background: var(--surface2);
-      color: var(--muted);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      font-weight: 600;
-      text-align: left;
-    }
-    .rec-thead th:nth-child(2),
-    .rec-thead th:nth-child(3) { text-align: right; }
-
-    tr.rec-cat-row {
-      cursor: pointer;
-      background: var(--surface2);
-      transition: background 0.15s;
-    }
-    tr.rec-cat-row:hover { background: #22223a; }
-    tr.rec-cat-row td {
-      padding: 0.65rem 1rem;
-      font-weight: 600;
-      font-size: 0.85rem;
-      border-top: 1px solid var(--border);
-    }
-    tr.rec-cat-row td:nth-child(2),
-    tr.rec-cat-row td:nth-child(3) { text-align: right; }
-
-    .rec-chevron {
-      display: inline-block;
-      margin-right: 0.5rem;
-      font-size: 0.6rem;
-      color: var(--accent);
-      transition: transform 0.2s;
-    }
-    .rec-chevron.open { transform: rotate(90deg); }
-
-    tr.rec-merchant-row { display: none; }
-    tr.rec-merchant-row.visible { display: table-row; }
-    tr.rec-merchant-row td {
-      padding: 0.45rem 1rem 0.45rem 2.5rem;
-      font-size: 0.82rem;
-      border-top: 1px solid rgba(37,37,64,0.6);
-    }
-    tr.rec-merchant-row td:nth-child(2),
-    tr.rec-merchant-row td:nth-child(3) { text-align: right; }
-    tr.rec-merchant-row:hover { background: var(--surface2); }
-    tr.rec-merchant-row.rec-pending { background: rgba(129, 140, 248, 0.12); }
-    tr.rec-merchant-row.rec-pending td:first-child { font-weight: 600; }
-
-    .rec-cat-select {
-      max-width: 260px;
-      font-size: 0.72rem;
-      padding: 0.28rem 0.4rem;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--surface2);
-      color: var(--text);
-      outline: none;
-    }
-    .rec-apply-btn {
-      margin-left: 0.35rem;
-      font-size: 0.72rem;
-      padding: 0.28rem 0.6rem;
-      border-radius: 6px;
-      border: 1px solid var(--accent2);
-      background: #3730a3;
-      color: #e0e7ff;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .rec-apply-btn:hover { background: #4f46e5; }
-    .rec-apply-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-    /* ── Utilitaires ── */
-    .neg { color: var(--neg); }
-    .pos { color: var(--pos); }
-    #empty-state {
-      text-align: center;
-      color: var(--muted);
-      margin-top: 6rem;
-      font-size: 1.1rem;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 1rem;
-    }
-    #empty-state .big { font-size: 3rem; }
-
-    /* ── Badge catégorie ── */
-    .cat-badge {
-      display: inline-block;
-      font-size: 0.68rem;
-      padding: 0.15rem 0.45rem;
-      border-radius: 20px;
-      background: rgba(99,102,241,0.2);
-      color: #a5b4fc;
-      margin-left: 0.4rem;
-      font-weight: 500;
-    }
-
-    /* ── Écran de connexion ── */
-    .pin-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 100000;
-      background: rgba(6, 6, 12, 0.94);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      backdrop-filter: blur(10px);
-    }
-    .pin-overlay.is-open { display: flex; }
-    .upload-modal {
-      position: fixed;
-      inset: 0;
-      z-index: 100001;
-      background: rgba(6, 6, 12, 0.78);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      backdrop-filter: blur(10px);
-    }
-    .upload-modal.is-open { display: flex; }
-    .upload-modal-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 1.3rem;
-      width: min(420px, 92vw);
-      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
-    }
-    .upload-modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 0.65rem;
-    }
-    .upload-modal-header h3 { color: var(--accent); font-size: 1rem; }
-    .upload-modal-close {
-      background: none;
-      border: 1px solid var(--border);
-      color: var(--text);
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
-      cursor: pointer;
-    }
-    .upload-modal-close:hover { border-color: var(--accent); color: var(--accent); }
-    .upload-modal-text {
-      color: var(--muted);
-      font-size: 0.84rem;
-      line-height: 1.4;
-      margin-bottom: 0.9rem;
-    }
-    .manual-tx-card { width: min(460px, 92vw); }
-    .manual-tx-form { display: flex; flex-direction: column; gap: 0.55rem; }
-    .manual-tx-form label {
-      font-size: 0.78rem; color: var(--muted); margin-bottom: 0.15rem; display: block;
-    }
-    .manual-tx-row { display: flex; gap: 0.6rem; }
-    .manual-tx-row > div { flex: 1; }
-    .manual-tx-form input[type="text"],
-    .manual-tx-form input[type="date"],
-    .manual-tx-form input[type="number"],
-    .manual-tx-form select {
-      width: 100%;
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 8px;
-      padding: 0.5rem 0.6rem;
-      font-size: 0.86rem;
-    }
-    .manual-tx-checkbox { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.2rem; }
-    .manual-tx-checkbox label { margin: 0; font-size: 0.82rem; color: var(--text); }
-    .manual-tx-hint { font-size: 0.74rem; color: var(--muted); margin-top: -0.3rem; }
-    .manual-tx-submit {
-      margin-top: 0.4rem; background: var(--accent); color: #0b0b12; border: none;
-      border-radius: 8px; padding: 0.55rem; font-weight: 600; cursor: pointer;
-    }
-    .manual-tx-error { color: #f87171; font-size: 0.8rem; min-height: 1.1em; }
-
-    .status-select {
-      background: var(--surface2); border: 1px solid var(--border); color: var(--text);
-      border-radius: 6px; font-size: 0.72rem; padding: 0.15rem 0.3rem; cursor: pointer;
-    }
-    tr.tx-row-excluded { opacity: 0.5; }
-    tr.tx-row-excluded td:not(:last-child) { text-decoration: line-through; }
-    .status-note {
-      font-size: 0.78rem; color: var(--muted); text-align: center; margin: -0.4rem 0 0.6rem;
-    }
-    .kpis-toggle {
-      display: flex; align-items: center; justify-content: center; gap: 0.4rem;
-      font-size: 0.8rem; color: var(--muted); margin: 0.3rem 0 0.6rem;
-    }
-    #btn-pick-pdf {
-      width: 100%;
-      background: linear-gradient(135deg, var(--accent2), var(--accent));
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 0.7rem 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    #btn-pick-pdf:hover { opacity: 0.9; }
-    .pin-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 2rem 2.2rem;
-      max-width: 360px;
-      width: 92%;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
-    }
-    .pin-card h2 { font-size: 1.1rem; color: var(--accent); margin-bottom: 0.35rem; }
-    .pin-card .pin-hint {
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 1.1rem;
-      line-height: 1.45;
-    }
-    .pin-card .pin-hint code { font-size: 0.72rem; background: var(--surface2); padding: 0.1rem 0.35rem; border-radius: 4px; }
-    .pin-card input[type="text"],
-    .pin-card input[type="password"] {
-      width: 100%;
-      padding: 0.65rem 0.9rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface2);
-      color: var(--text);
-      font-size: 1.05rem;
-      letter-spacing: 0.12em;
-      margin-bottom: 0.5rem;
-      outline: none;
-    }
-    .pin-card input[type="text"] { letter-spacing: normal; margin-bottom: 0.7rem; }
-    .pin-card input[type="text"]:focus,
-    .pin-card input[type="password"]:focus { border-color: var(--accent); }
-    #pin-error { color: var(--neg); font-size: 0.82rem; margin-bottom: 0.6rem; min-height: 1.2em; }
-    #pin-submit {
-      width: 100%;
-      padding: 0.65rem;
-      border: none;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--accent2), var(--accent));
-      color: #fff;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 0.92rem;
-    }
-    #pin-submit:hover { opacity: 0.92; }
-    #pin-submit:disabled { opacity: 0.45; cursor: not-allowed; }
-    #pin-checking { text-align: center; color: var(--muted); font-size: 0.9rem; }
-
-    /* Scrollbar custom */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: var(--bg); }
-    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: var(--accent2); }
-
-    /* Ajouts : Styles pour logs ou alertes popin (ex: debug/info/warn) */
-    .alert-log {
-      display: flex;
-      align-items: center;
-      gap: 0.85em;
-      padding: 0.6em 1.15em;
-      margin: 1.2em auto;
-      border-radius: 8px;
-      font-size: 0.93em;
-      font-weight: 500;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.09);
-      border: 1.5px solid;
-      max-width: 590px;
-      transition: opacity 0.2s;
-    }
-    .alert-log-info  { background: rgba(56,189,248,0.10); border-color: var(--info); color: var(--info); }
-    .alert-log-warn  { background: rgba(251,191,36,0.10); border-color: var(--warn); color: var(--warn); }
-    .alert-log-debug { background: rgba(129,140,248,0.10); border-color: var(--debug); color: var(--debug); }
-    .alert-log svg {
-      width: 1.3em; height: 1.3em;
-      vertical-align: middle;
-      flex-shrink: 0;
-    }
-  </style>
+/* ---- ordinateur */
+@media (min-width:900px){
+  #tabbar{display:none}
+  .desk-only{display:inline-flex!important}
+  #side{display:flex;flex-direction:column;gap:4px;width:232px;flex:none;background:#fff;border-right:1px solid var(--line);padding:24px 16px;position:sticky;top:0;height:100vh}
+  #side .tab{flex-direction:row;justify-content:flex-start;gap:12px;font-size:15px;padding:0 12px;border-radius:12px;color:#374151}
+  #side .tab.on{background:var(--accent-soft);color:var(--accent-ink)}
+  #side .count{position:static;margin-left:auto}
+  #main{padding:28px 32px 48px}
+  .cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+  .cols>div{display:flex;flex-direction:column;gap:20px;min-width:0}
+  .hero .big{font-size:48px}
+  #sheet{left:auto;right:24px;bottom:24px;top:24px;width:440px;max-height:none;border-radius:24px}
+  .grab{display:none}
+  #toast{bottom:24px}
+}
+@media (max-width:899px){ .cols>div{display:contents} .cols{display:flex;flex-direction:column;gap:14px} }
+</style>
 </head>
 <body>
 
-<div id="pin-overlay" class="pin-overlay" aria-hidden="true">
-  <div class="pin-card" role="dialog" aria-labelledby="pin-title">
-    <div id="pin-checking">Vérification de la session…</div>
-    <form id="pin-form-wrap" style="display:none" autocomplete="on">
-      <h2 id="pin-title">Connexion</h2>
-      <input type="text" id="pin-user-input" name="username" placeholder="Identifiant" autocomplete="username" required />
-      <input type="password" id="pin-input" name="password" placeholder="Mot de passe" autocomplete="current-password" required />
-      <input type="text" name="website" id="login-website" tabindex="-1" autocomplete="off" style="display:none" aria-hidden="true" />
-      <p id="pin-error"></p>
-      <button type="submit" id="pin-submit">Se connecter</button>
-    </form>
+<!-- ================= Connexion ================= -->
+<section id="login" class="hidden">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+    <div class="logo"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+    <h1 style="font-size:26px">Check Trade</h1>
+    <span class="muted">Où part mon argent, en un coup d'œil.</span>
   </div>
+  <form id="login-form" class="card" style="padding:20px;gap:14px" autocomplete="on">
+    <label class="field">Identifiant<input name="username" id="login-user" autocomplete="username" required></label>
+    <label class="field">Mot de passe<input name="password" id="login-pass" type="password" autocomplete="current-password" required></label>
+    <input name="website" id="login-website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+    <div id="login-msg" class="msg err hidden" role="alert"></div>
+    <button class="btn primary block" type="submit">Entrer</button>
+    <span class="sub" style="text-align:center">Reste connecté 30 jours sur cet appareil.</span>
+  </form>
+</section>
+
+<!-- ================= Application ================= -->
+<div id="app" class="hidden">
+  <nav id="side" aria-label="Navigation">
+    <div style="display:flex;align-items:center;gap:10px;padding:0 8px 20px">
+      <span class="logo" style="width:36px;height:36px;border-radius:10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+      <b style="font-size:17px">Check Trade</b>
+    </div>
+  </nav>
+
+  <main id="main">
+    <!-- Accueil -->
+    <section id="v-home" class="view"></section>
+    <!-- Dépenses -->
+    <section id="v-tx" class="view hidden"></section>
+    <!-- Analyse -->
+    <section id="v-ana" class="view hidden"></section>
+    <!-- À classer -->
+    <section id="v-todo" class="view hidden"></section>
+  </main>
+
+  <nav id="tabbar" aria-label="Navigation"></nav>
 </div>
 
-<div id="upload-modal" class="upload-modal" aria-hidden="true">
-  <div class="upload-modal-card" role="dialog" aria-labelledby="upload-modal-title">
-    <div class="upload-modal-header">
-      <h3 id="upload-modal-title">Ajouter un PDF</h3>
-      <button type="button" id="upload-modal-close" class="upload-modal-close">✕</button>
-    </div>
-    <p class="upload-modal-text">
-      Sélectionnez un relevé PDF. Les transactions seront fusionnées dans votre Releve.csv sans doublons.
-    </p>
-    <button type="button" id="btn-pick-pdf">Choisir un fichier PDF</button>
-  </div>
-</div>
-
-<div id="manual-tx-modal" class="upload-modal" aria-hidden="true">
-  <div class="upload-modal-card manual-tx-card" role="dialog" aria-labelledby="manual-tx-title">
-    <div class="upload-modal-header">
-      <h3 id="manual-tx-title">➕ Transaction manuelle</h3>
-      <button type="button" id="manual-tx-close" class="upload-modal-close">✕</button>
-    </div>
-    <p class="upload-modal-text">
-      Pour les mouvements qui n'ont pas leur place dans le relevé : virement interne
-      entre tes comptes, dépense oubliée, correction... Par défaut elle est marquée
-      « non-dépense » et n'est pas comptée dans les totaux.
-    </p>
-    <form id="manual-tx-form" class="manual-tx-form" autocomplete="off" novalidate>
-      <div class="manual-tx-row">
-        <div>
-          <label for="manual-tx-date">Date</label>
-          <input type="date" id="manual-tx-date" required />
-        </div>
-        <div>
-          <label for="manual-tx-direction">Sens</label>
-          <select id="manual-tx-direction">
-            <option value="out">Sortie (dépense)</option>
-            <option value="in">Entrée</option>
-          </select>
-        </div>
-      </div>
-      <div>
-        <label for="manual-tx-amount">Montant (€)</label>
-        <input type="number" id="manual-tx-amount" min="0.01" step="0.01" required />
-      </div>
-      <div>
-        <label for="manual-tx-desc">Description</label>
-        <input type="text" id="manual-tx-desc" placeholder="ex : Virement vers compte courant" required />
-      </div>
-      <div>
-        <label for="manual-tx-category">Catégorie</label>
-        <select id="manual-tx-category"></select>
-      </div>
-      <div class="manual-tx-checkbox">
-        <input type="checkbox" id="manual-tx-real" />
-        <label for="manual-tx-real">C'est une vraie dépense/entrée (la compter dans les totaux)</label>
-      </div>
-      <p class="manual-tx-error" id="manual-tx-error"></p>
-      <button type="submit" class="manual-tx-submit">Ajouter</button>
-    </form>
-  </div>
-</div>
-
-<!-- ── Modal Refresh Trade Republic (2 étapes) ── -->
-<!-- Aucun cred n'est stocké. Instance pytr en RAM serveur (TTL 5min) entre les 2 étapes. -->
-<div id="tr-sync-modal" aria-hidden="true">
-  <div class="card" role="dialog" aria-labelledby="tr-sync-title">
-    <h3 id="tr-sync-title">↻ Refresh depuis Trade Republic</h3>
-
-    <!-- ÉTAPE 1 : phone + PIN -->
-    <div id="tr-sync-step-1">
-      <p class="warn">
-        Tes identifiants <strong>ne sont jamais stockés sur disque</strong>.
-        Trade Republic va t'envoyer un <strong>code de validation sur ton app mobile</strong>
-        que tu saisiras à l'étape suivante. Cette synchro va te déconnecter de l'app TR.
-      </p>
-      <form id="tr-sync-form-1" autocomplete="off" novalidate>
-        <label for="tr-sync-phone">Téléphone (format international)</label>
-        <input
-          type="tel" id="tr-sync-phone" name="tr-sync-phone"
-          placeholder="+33612345678"
-          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-          required pattern="^\+\d{9,15}$" />
-
-        <label for="tr-sync-pin">PIN Trade Republic (4 chiffres)</label>
-        <input
-          type="password" id="tr-sync-pin" name="tr-sync-pin"
-          inputmode="numeric"
-          placeholder="••••"
-          autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false"
-          required pattern="^\d{4}$" maxlength="4" />
-
-        <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.82rem; font-weight:400; margin-top:0.4rem;">
-          <input type="checkbox" id="tr-sync-full" style="width:auto;" />
-          Resynchronisation complète (ignore le curseur incrémental — plus lent,
-          à utiliser si des transactions semblent manquantes)
-        </label>
-
-        <div class="actions">
-          <button type="button" id="tr-sync-cancel-1" class="secondary">Annuler</button>
-          <button type="submit" id="tr-sync-submit-1" class="primary">Continuer →</button>
-        </div>
-      </form>
-    </div>
-
-    <!-- ÉTAPE 2 : code reçu sur l'app TR mobile -->
-    <div id="tr-sync-step-2" style="display:none">
-      <p class="warn">
-        <span id="tr-sync-step2-msg">Ouvre ton <strong>app Trade Republic</strong> et confirme la connexion.</span>
-        La demande expire dans <span id="tr-sync-countdown">…</span>.
-      </p>
-      <p id="tr-sync-mode-hint" style="font-size:0.78rem; color:var(--muted); margin:0 0 0.6rem 0;"></p>
-      <form id="tr-sync-form-2" autocomplete="off" novalidate>
-        <div id="tr-sync-code-wrap">
-        <label for="tr-sync-code">Code de ton application d'authentification</label>
-        <input
-          type="text" id="tr-sync-code" name="tr-sync-code"
-          inputmode="numeric"
-          placeholder="1234"
-          autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false"
-          pattern="^\d{4,8}$" maxlength="8" />
-        </div>
-
-        <div class="actions">
-          <button type="button" id="tr-sync-cancel-2" class="secondary">Annuler</button>
-          <button type="submit" id="tr-sync-submit-2" class="primary">Synchroniser</button>
-        </div>
-      </form>
-    </div>
-
-    <p id="tr-sync-status"></p>
-  </div>
-</div>
-
-<!-- ── Header ── -->
-<header>
-  <h1>📊 Trade Republic <span>— Analyse</span></h1>
-  <div class="header-actions">
-    <input type="file" id="pdf-releve-input" accept=".pdf,application/pdf" hidden/>
-    <div class="header-top-actions">
-      <button type="button" id="btn-upload-pdf" title="Ajouter un relevé PDF">+</button>
-      <button type="button" id="btn-add-manual" title="Ajouter une transaction manuelle (virement interne, dépense hors relevé...)">➕ Manuel</button>
-      <button type="button" id="btn-tr-sync" title="Synchroniser depuis Trade Republic (rien n'est stocké)">↻ Refresh TR</button>
-      <button type="button" id="btn-logout" title="Fermer la session">🚪 Logout</button>
-    </div>
-    <p id="upload-status">Chargement de Releve.csv…</p>
-  </div>
-</header>
-
-<!-- ── Drawer transactions mois ── -->
-<div id="month-drawer">
-  <div id="drawer-backdrop"></div>
-  <div id="drawer-panel">
-    <div id="drawer-header">
-      <h3 id="drawer-title">Transactions — Mois</h3>
-      <button id="drawer-close">✕</button>
-    </div>
-    <div id="drawer-body">
-      <div id="drawer-stats"></div>
-      <table class="tx-table" id="drawer-table">
-        <thead>
-          <tr>
-            <th>Date</th><th>Type</th><th>Marchand / Description</th>
-            <th>Entrée</th><th>Sortie</th><th>Solde</th><th>Statut</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </div>
-</div>
-
-<main>
-  <div id="empty-state">
-    <div class="big">📂</div>
-    <div id="empty-msg">Chargement de Releve.csv…</div>
-  </div>
-
-  <!-- KPIs -->
-  <div id="kpis" style="display:none">
-    <div class="kpi"><div class="val" id="kpi-out">—</div><div class="lbl">Total dépenses</div></div>
-    <div class="kpi"><div class="val" id="kpi-in">—</div><div class="lbl">Total entrées</div></div>
-    <div class="kpi"><div class="val" id="kpi-net">—</div><div class="lbl">Solde net (calculé)</div></div>
-    <div class="kpi"><div class="val" id="kpi-tr-cash">—</div><div class="lbl">Solde réel Trade Republic</div></div>
-    <div class="kpi"><div class="val" id="kpi-avg">—</div><div class="lbl">Dépense moy/mois</div></div>
-    <div class="kpi"><div class="val" id="kpi-count">—</div><div class="lbl">Transactions</div></div>
-    <div class="kpi"><div class="val" id="kpi-months">—</div><div class="lbl">Mois couverts</div></div>
-  </div>
-  <div class="kpis-toggle">
-    <input type="checkbox" id="chk-include-excluded" />
-    <label for="chk-include-excluded">Inclure les transactions annulées / internes dans les totaux</label>
-  </div>
-  <p class="status-note" id="excluded-note"></p>
-
-  <!-- Graphiques -->
-  <div id="charts-wrap" style="display:none">
-
-    <p class="section-title">📆 Vue mensuelle</p>
-    <div class="charts-grid">
-      <div class="card col-12">
-        <h2>📆 Entrées · Sorties · Net — par mois <span style="font-size:0.72rem;color:var(--muted);font-weight:400">(cliquez une barre ou une ligne pour voir les transactions du mois)</span></h2>
-        <div id="g1-monthly" style="width:100%;"></div>
-          <div class="monthly-mini-card" id="monthly-mini-card">
-          <div class="monthly-mini-title">
-            <span>📋 Tableau mensuel (carte compacte)</span>
-            <span class="monthly-mini-hint">clic pour agrandir / réduire</span>
-          </div>
-          <div class="monthly-mini-wrap">
-            <div class="monthly-table-wrap" style="margin-top:0">
-              <table class="monthly-table" id="tbl-monthly">
-                <thead>
-                  <tr>
-                    <th>Mois</th><th>Entrées (€)</th><th>Sorties (€)</th><th>Net (€)</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <p class="section-title">🍩 Répartition &amp; Marchands (par période)</p>
-    <div class="charts-grid">
-
-      <!-- PAIRE 1 : mois courant -->
-      <div class="card col-6">
-        <h2>🍩 Sorties par catégorie — <span style="color:var(--accent)">mois courant</span></h2>
-        <div class="d3-wrap">
-          <div class="d3-donut-container"><svg id="d3-donut-month"></svg></div>
-          <div id="d3-legend-month"></div>
-        </div>
-      </div>
-      <div class="card col-6">
-        <h2>🔴 Top 20 marchands — <span style="color:var(--muted)">mois courant</span></h2>
-        <div id="g3-sorties-month" style="width:100%;"></div>
-      </div>
-
-      <!-- PAIRE 2 : 6 derniers mois -->
-      <div class="card col-6">
-        <h2>🍩 Sorties par catégorie — <span style="color:var(--accent)">6 derniers mois</span></h2>
-        <div class="d3-wrap">
-          <div class="d3-donut-container"><svg id="d3-donut-6m"></svg></div>
-          <div id="d3-legend-6m"></div>
-        </div>
-      </div>
-      <div class="card col-6">
-        <h2>🔴 Top 20 marchands — <span style="color:var(--muted)">6 derniers mois</span></h2>
-        <div id="g3-sorties-6m" style="width:100%;"></div>
-      </div>
-
-      <!-- PAIRE 3 : totalité -->
-      <div class="card col-6">
-        <h2>🍩 Sorties par catégorie — <span style="color:var(--muted)">totalité</span></h2>
-        <div class="d3-wrap">
-          <div class="d3-donut-container"><svg id="d3-donut"></svg></div>
-          <div id="d3-legend"></div>
-        </div>
-      </div>
-      <div class="card col-6">
-        <h2>🔴 Top 20 marchands — <span style="color:var(--muted)">totalité</span></h2>
-        <div id="g3-sorties" style="width:100%;"></div>
-      </div>
-
-    </div>
-
-    <p class="section-title">📈 Cumul mensuel 1–31</p>
-    <div class="charts-grid">
-      <div class="card col-12">
-        <h2>📈 Cumul mensuel (1 au 31) — moyenne dernière année vs mois courant</h2>
-        <div id="g4-cumul-monthday" style="width:100%;"></div>
-  
-      </div>
-    </div>
-
-    <p class="section-title">📈 Cumul dans le temps</p>
-    <div class="charts-grid">
-      <div class="card col-12">
-        <h2>📈 Cumul entrées · sorties · écart dans le temps</h2>
-        <div id="g5-cumul" style="width:100%;"></div>
-  
-      </div>
-    </div>
-
-    
-  <!-- Récurrence marchands -->
-  <div id="recurrence-section" style="display:none">
-    <p class="section-title" style="margin-top:2.5rem">🔁 Récurrence marchands</p>
-    <input id="rec-search" type="search" placeholder="🔍 Filtrer marchand ou catégorie…"/>
-    <div id="rec-batch-bar" style="display:none; align-items:center; gap:0.6rem; margin:0.5rem 0; padding:0.5rem 0.7rem; background:var(--bg-alt,rgba(255,255,255,0.04)); border-radius:8px;">
-      <span id="rec-batch-count" style="font-size:0.82rem; color:var(--muted);"></span>
-      <button type="button" id="rec-batch-apply" class="primary" style="margin-left:auto;">Appliquer les modifications</button>
-      <button type="button" id="rec-batch-cancel" class="secondary">Annuler</button>
-    </div>
-    <div class="rec-table-wrap" id="rec-table-wrap"></div>
-  </div>
-
-  </div>
-
-</main>
+<div id="scrim" class="hidden"></div>
+<div id="sheet" class="hidden" role="dialog" aria-modal="true"></div>
+<div id="toast" class="hidden" role="status"></div>
 
 <script>
-/* ═══════════════════════════════════════════
-   UTILITAIRES
-═══════════════════════════════════════════ */
-const $ = id => document.getElementById(id);
-
-/* Statuts de transaction (miroir de parser.py) */
-const STATUS_ACTIVE    = "active";
-const STATUS_CANCELLED = "annulee";
-const STATUS_INTERNAL  = "interne";
-let _includeExcluded = false;
-function isExcludedRow(r) {
-  if (_includeExcluded) return false;
-  return r.STATUS === STATUS_CANCELLED || r.STATUS === STATUS_INTERNAL;
-}
-const STATUS_LABELS = {
-  "":              "Normale",
-  [STATUS_ACTIVE]:    "✅ Confirmée",
-  [STATUS_CANCELLED]: "🔁 Annulée",
-  [STATUS_INTERNAL]:  "🔄 Interne",
+"use strict";
+// ═══════════════════════════════════════════════════════════════════════════
+//  Outils
+// ═══════════════════════════════════════════════════════════════════════════
+const $ = (id) => document.getElementById(id);
+const DIVERS = "❓ Divers";
+const INTERNAL_CAT = "🔄 Virement interne / Non-dépense";
+const ST_CANCELLED = "annulee", ST_INTERNAL = "interne", ST_ACTIVE = "active";
+const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const MONTHS_LONG = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+const PALETTE = ["#16A34A", "#EA580C", "#6366F1", "#DB2777", "#0EA5E9", "#CA8A04", "#7C3AED", "#0D9488", "#DC2626", "#2563EB", "#65A30D", "#9333EA", "#F59E0B", "#475569", "#BE185D", "#0891B2", "#84CC16", "#A16207", "#4F46E5", "#059669", "#E11D48", "#64748B", "#94A3B8"];
+const ICON = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  todo: '<path d="M20 12V7l-8-4-8 4v10l8 4"/><path d="M16 19l2 2 4-4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  sync: '<path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8"/><path d="M21 4v5h-5M3 20v-5h5"/>',
+  pdf: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3 3 3-3"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  down: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+  out: '<path d="M9 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4M16 17l5-5-5-5M21 12H9"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  broom: '<path d="M3 21l7-7M14 3l7 7-7 7-7-7z"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+  pin: '<path d="M12 17v5M8 3h8l-1 6 3 3H6l3-3z"/>',
+  old: '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',
 };
+const svg = (name, size = 22, sw = 2) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
-/** Toutes les requêtes API envoient les cookies de session (PIN). */
-function apiFetch(url, opts = {}) {
-  return fetch(url, { credentials: "same-origin", ...opts });
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+/** centimes -> "1 234 €" (ou "1 234,56 €" si cents) */
+function eur(cents, withCents = false) {
+  const v = Math.abs(cents) / 100;
+  const s = v.toLocaleString("fr-BE", { minimumFractionDigits: withCents ? 2 : 0, maximumFractionDigits: withCents ? 2 : 0 });
+  return (cents < 0 ? "−" : "") + s.replace(/ | /g, " ") + " €";
+}
+const signed = (c) => (c > 0 ? "+" : c < 0 ? "−" : "") + eur(Math.abs(c));
+const pct = (p) => (p > 0 ? "+" : p < 0 ? "−" : "") + Math.round(Math.abs(p) * 100) + " %";
+const pad = (n) => String(n).padStart(2, "0");
+const mkey = (y, m) => `${y}-${pad(m + 1)}`;            // m : 0-11
+function shiftMonth(key, delta) {
+  const [y, m] = key.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return mkey(d.getFullYear(), d.getMonth());
+}
+const monthLabel = (key, long = false) => {
+  const [y, m] = key.split("-").map(Number);
+  return long ? `${MONTHS_LONG[m - 1]} ${y}` : MONTHS[m - 1];
+};
+const daysIn = (key) => { const [y, m] = key.split("-").map(Number); return new Date(y, m, 0).getDate(); };
+const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); const h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+function toast(text, ms = 3500) {
+  const t = $("toast"); t.textContent = text; t.classList.remove("hidden");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), ms);
 }
 
-const fmtEur = v =>
-  v == null ? "—" : v.toLocaleString("fr-FR", { style:"currency", currency:"EUR" });
-
-const fmtShort = v =>
-  v == null ? "—"
-  : v.toLocaleString("fr-FR", { minimumFractionDigits:0, maximumFractionDigits:0 }) + " €";
-
-function parseEur(str) {
-  if (!str || str.trim() === "") return 0;
-  const clean = str.replace(/€/g,"").replace(/\s/g,"").replace(/,/g,".");
-  const parts  = clean.split(".");
-  const val    = parts.length > 2
-    ? parseFloat(parts.slice(0,-1).join("") + "." + parts[parts.length-1])
-    : parseFloat(clean);
-  return isNaN(val) ? 0 : val;
+async function api(path, opts = {}) {
+  const init = { credentials: "same-origin", ...opts, headers: { ...(opts.headers || {}) } };
+  if (opts.json !== undefined) {
+    init.method = init.method || "POST";
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(opts.json);
+    delete init.json;
+  }
+  const r = await fetch(path, init);
+  let data = {};
+  try { data = await r.json(); } catch (e) { /* pas de JSON */ }
+  if (r.status === 401 && data.auth_required) { showLogin(); throw new Error("Session expirée, reconnecte-toi."); }
+  if (!r.ok) throw new Error(data.error || `Erreur ${r.status}`);
+  return data;
 }
 
-function parseCSV(text) {
-  const lines   = text.trim().split(/\r?\n/);
-  const headers = lines[0].split(";").map(h => h.trim().replace(/"/g,""));
-  return lines.slice(1).filter(l => l.trim() !== "").map(line => {
-    const cols = line.split(";").map(c => c.trim().replace(/"/g,""));
-    const obj  = {};
-    headers.forEach((h,i) => obj[h] = cols[i] || "");
-    return obj;
+// ═══════════════════════════════════════════════════════════════════════════
+//  État
+// ═══════════════════════════════════════════════════════════════════════════
+const S = {
+  tx: [], categories: [], fixedManual: {}, tr: {}, version: "",
+  view: "home",
+  f: { q: "", month: "", cat: "", dir: "out", excl: false, limit: 200 },
+  ana: { period: "m", ref: "avg" },
+  todoTab: "divers", recQ: "",
+  today: new Date(),
+};
+const catColor = (c) => c === DIVERS ? "#9CA3AF" : PALETTE[Math.max(0, S.categories.indexOf(c)) % PALETTE.length];
+const isExcluded = (t) => t.status === ST_CANCELLED || t.status === ST_INTERNAL;
+const counts = (t) => !isExcluded(t) && t.category !== INTERNAL_CAT;
+const isSpend = (t) => t.amount_cents < 0 && counts(t);
+const isIncome = (t) => t.amount_cents > 0 && counts(t);
+const curKey = () => mkey(S.today.getFullYear(), S.today.getMonth());
+const curDay = () => S.today.getDate();
+
+async function loadData() {
+  const d = await api("/api/data");
+  S.tx = d.transactions.map((t) => ({ ...t, m: t.date.slice(0, 7), day: +t.date.slice(8, 10) }));
+  S.categories = d.categories;
+  S.fixedManual = (d.fixed && d.fixed.merchants) || {};
+  S.tr = d.tr || {};
+  S.version = d.version || "";
+  S.today = new Date();
+  computeFixed();
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Calculs
+// ═══════════════════════════════════════════════════════════════════════════
+/** Somme des dépenses (centimes positifs) par clé, sur des mois donnés, jusqu'au jour `cut` inclus. */
+function spendBy(months, cut = 31, key = "category") {
+  const set = new Set(months), out = new Map();
+  for (const t of S.tx) {
+    if (!isSpend(t) || !set.has(t.m) || t.day > cut) continue;
+    const k = t[key] || DIVERS;
+    out.set(k, (out.get(k) || 0) - t.amount_cents);
+  }
+  return out;
+}
+const total = (map) => sum([...map.values()]);
+function scaleMap(map, f) { const o = new Map(); map.forEach((v, k) => o.set(k, v * f)); return o; }
+function avgMaps(maps) {
+  const o = new Map();
+  maps.forEach((m) => m.forEach((v, k) => o.set(k, (o.get(k) || 0) + v / maps.length)));
+  return o;
+}
+const prevMonths = (n, from = curKey()) => Array.from({ length: n }, (_, i) => shiftMonth(from, -(i + 1)));
+
+/** Dépenses fixes : détection auto (même marchand ≥3 des 4 derniers mois, montant stable) + choix manuels. */
+function computeFixed() {
+  const last4 = prevMonths(4);
+  const byM = new Map(); // marchand -> {mois -> total, jours[]}
+  for (const t of S.tx) {
+    if (!isSpend(t) || !t.merchant) continue;
+    if (!last4.includes(t.m) && t.m !== curKey()) continue;
+    let e = byM.get(t.merchant);
+    if (!e) byM.set(t.merchant, e = { months: new Map(), days: [], cur: 0, cat: t.category });
+    if (t.m === curKey()) e.cur -= t.amount_cents;
+    else { e.months.set(t.m, (e.months.get(t.m) || 0) - t.amount_cents); e.days.push(t.day); }
+  }
+  const list = [];
+  byM.forEach((e, merchant) => {
+    const vals = [...e.months.values()];
+    const med = median(vals);
+    const stable = vals.length >= 3 && med > 0 && (Math.max(...vals) - Math.min(...vals)) / med <= 0.5;
+    const manual = S.fixedManual[merchant];
+    const fixed = manual === true || (manual !== false && stable);
+    if (!fixed) return;
+    list.push({ merchant, expected: Math.round(med), day: Math.round(median(e.days)) || 1, paid: e.cur, auto: manual !== true, cat: e.cat, n: vals.length });
   });
+  // marchands marqués à la main mais sans historique récent
+  Object.entries(S.fixedManual).forEach(([m, v]) => {
+    if (v === true && !list.some((x) => x.merchant === m)) list.push({ merchant: m, expected: 0, day: 1, paid: 0, auto: false, cat: "", n: 0 });
+  });
+  list.sort((a, b) => a.day - b.day);
+  S.fixed = list;
+  S.fixedSet = new Set(list.map((x) => x.merchant));
 }
 
-const MONTHS_MAP = {
-  Jan:"01",Feb:"02",Mar:"03",Apr:"04",May:"05",Jun:"06",
-  Jul:"07",Aug:"08",Sep:"09",Oct:"10",Nov:"11",Dec:"12"
-};
-const monthKey = d => {
-  const p = d.trim().split(/\s+/);
-  return p.length < 3 ? d : `${p[2]}-${MONTHS_MAP[p[1]]||"00"}`;
-};
-const toISO = d => {
-  const p = d.trim().split(/\s+/);
-  return p.length < 3 ? d : `${p[2]}-${MONTHS_MAP[p[1]]||"00"}-${p[0].padStart(2,"0")}`;
-};
+// ═══════════════════════════════════════════════════════════════════════════
+//  Navigation
+// ═══════════════════════════════════════════════════════════════════════════
+const TABS = [["home", "Accueil", "home"], ["tx", "Dépenses", "list"], ["ana", "Analyse", "chart"], ["todo", "À classer", "todo"]];
+function diversCount() { return S.tx.filter((t) => isSpend(t) && t.category === DIVERS).length; }
 
-const C_OUT = "rgba(248,113,113,0.85)";
-const C_IN  = "rgba(74,222,128,0.85)";
-const C_NET = "rgba(167,139,250,0.9)";
-const C_ECT = "rgba(251,191,36,0.85)";
-
-function genColors(n) {
-  return Array.from({length:n}, (_,i) =>
-    `hsla(${Math.round(i*360/n)},68%,62%,0.85)`);
+function renderNav() {
+  const n = diversCount();
+  const tab = ([id, label, icon]) =>
+    `<button class="tab ${S.view === id ? "on" : ""}" data-go="${id}" ${S.view === id ? 'aria-current="page"' : ""}>${svg(icon)}<span>${label}</span>${id === "todo" && n ? `<span class="count">${n}</span>` : ""}</button>`;
+  $("tabbar").innerHTML = tab(TABS[0]) + tab(TABS[1]) +
+    `<button class="fab" data-action="add" aria-label="Ajouter ou synchroniser">${svg("plus", 24, 2.4)}</button>` + tab(TABS[2]) + tab(TABS[3]);
+  const side = $("side");
+  side.querySelectorAll(".tab,.sidebottom").forEach((e) => e.remove());
+  side.insertAdjacentHTML("beforeend", TABS.map(tab).join("") +
+    `<div class="sidebottom" style="flex:1"></div>
+     <button class="tab sidebottom" data-action="sync">${svg("sync", 20)}<span>Synchroniser TR</span></button>
+     <button class="tab sidebottom" data-action="add">${svg("plus", 20)}<span>Ajouter / importer</span></button>
+     <a class="tab sidebottom" href="/api/export.csv">${svg("down", 20)}<span>Exporter CSV</span></a>
+     <button class="tab sidebottom" data-action="logout">${svg("out", 20)}<span>Se déconnecter</span></button>`);
 }
 
-function baseOpts(extra={}) {
+function go(view, opts = {}) {
+  S.view = view;
+  if (opts.month !== undefined) { S.f.month = opts.month; S.f.cat = opts.cat || ""; S.f.q = ""; S.f.limit = 200; }
+  if (opts.cat !== undefined && opts.month === undefined) { S.f.cat = opts.cat; S.f.month = opts.monthKeep ? S.f.month : ""; }
+  for (const id of ["home", "tx", "ana", "todo"]) $("v-" + id).classList.toggle("hidden", id !== view);
+  renderNav();
+  renderView(view);
+  window.scrollTo(0, 0);
+}
+function renderView(v) { ({ home: renderHome, tx: renderTx, ana: renderAna, todo: renderTodo })[v](); }
+function renderAll() { renderNav(); renderView(S.view); }
+
+function syncPill() {
+  const at = S.tr.last_sync_at ? new Date(S.tr.last_sync_at) : null;
+  let txt = "TR jamais synchronisé", color = "#9CA3AF";
+  if (at) {
+    const h = (Date.now() - at) / 36e5;
+    txt = h < 1 ? "TR · à l'instant" : h < 24 ? `TR · il y a ${Math.round(h)} h` : `TR · il y a ${Math.round(h / 24)} j`;
+    color = h < 48 ? "#16A34A" : h < 24 * 7 ? "#F59E0B" : "#DC2626";
+  }
+  return `<button class="pill" data-action="sync"><span class="dot" style="background:${color}"></span>${txt}</button>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Accueil
+// ═══════════════════════════════════════════════════════════════════════════
+function renderHome() {
+  const M = curKey(), d = curDay(), last6 = prevMonths(6);
+  const spent = total(spendBy([M]));
+  const prevSame = total(spendBy([shiftMonth(M, -1)], d));
+  const avgSame = sum(last6.map((m) => total(spendBy([m], d)))) / 6;
+  const avgFull = sum(last6.map((m) => total(spendBy([m])))) / 6;
+  const projection = spent + Math.max(0, avgFull - avgSame);
+  const income = -sum(S.tx.filter((t) => isIncome(t) && t.m === M).map((t) => -t.amount_cents));
+  const diff = spent - prevSame;
+  const scale = Math.max(avgFull, projection, 1);
+
+  // Ce qui augmente : catégorie ce mois (au jour J) vs moyenne 6 mois au même jour
+  const cur = spendBy([M]), ref = avgMaps(last6.map((m) => spendBy([m], d)));
+  const rising = [...cur.entries()].filter(([c]) => c !== DIVERS).map(([c, v]) => ({ c, v, delta: v - (ref.get(c) || 0) }))
+    .filter((x) => x.delta >= 1000).sort((a, b) => b.delta - a.delta).slice(0, 3);
+  const maxDelta = Math.max(1, ...rising.map((r) => r.delta));
+  const topMerch = (c) => {
+    const m = spendBy([M], 31, "merchant"), names = [];
+    S.tx.forEach((t) => { if (t.m === M && isSpend(t) && t.category === c && !names.includes(t.merchant)) names.push(t.merchant); });
+    return names.sort((a, b) => (m.get(b) || 0) - (m.get(a) || 0)).slice(0, 2).join(", ");
+  };
+
+  const nDiv = diversCount();
+  const divAmt = -sum(S.tx.filter((t) => isSpend(t) && t.category === DIVERS).map((t) => t.amount_cents));
+  const months = [...prevMonths(5).reverse(), M];
+  const mv = months.map((m) => total(spendBy([m])));
+  const mmax = Math.max(1, ...mv);
+  const bal = S.tr.balance;
+
+  $("v-home").innerHTML = `
+    <div class="topbar">
+      <div style="display:flex;flex-direction:column;gap:2px"><span class="sub">Check Trade</span><h1>${MONTHS_LONG[S.today.getMonth()]}</h1></div>
+      <div style="display:flex;gap:8px;align-items:center">${syncPill()}
+        <button class="btn primary desk-only" data-action="add">${svg("plus", 18, 2.4)}Ajouter</button></div>
+    </div>
+    <div class="cols"><div>
+      <div class="hero">
+        <span class="light">Dépensé ce mois (au ${d} ${MONTHS[S.today.getMonth()]})</span>
+        <span class="big num">${eur(spent)}</span>
+        <span style="font-size:14px;color:${diff > 0 ? "#FDBA74" : "#93C5FD"}">${diff >= 0 ? "+" : "−"}${eur(Math.abs(diff))} par rapport à ${monthLabel(shiftMonth(M, -1), true).split(" ")[0].toLowerCase()} au même jour</span>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="height:8px;border-radius:4px;background:#374151;position:relative">
+            <div style="position:absolute;left:0;top:0;bottom:0;width:${Math.min(100, spent / scale * 100)}%;border-radius:4px;background:#FB923C"></div>
+            <div style="position:absolute;left:${Math.min(100, avgSame / scale * 100)}%;top:-4px;width:2px;height:16px;background:#fff"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#C7CBD3;flex-wrap:wrap">
+            <span>Repère : ${eur(avgSame)} en moyenne à cette date</span><span class="num">projection ~${eur(projection)}</span></div>
+        </div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><span class="sub" style="font-size:12px">Solde TR</span><b class="num">${bal ? esc(Number(bal.amount).toLocaleString("fr-BE", { maximumFractionDigits: 0 })) + " " + (bal.currency === "EUR" ? "€" : esc(bal.currency)) : "—"}</b></div>
+        <div class="kpi"><span class="sub" style="font-size:12px">Entrées</span><b class="num">${eur(income)}</b></div>
+        <div class="kpi"><span class="sub" style="font-size:12px">Net du mois</span><b class="num" style="color:${income - spent >= 0 ? "var(--down)" : "var(--up)"}">${signed(income - spent)}</b></div>
+      </div>
+      <div class="card">
+        <div class="row-between"><h2>${months.length} derniers mois</h2><button class="link" data-go="ana">Analyse</button></div>
+        <div class="months">${months.map((m, i) => `
+          <button class="${m === M ? "cur" : ""}" data-month="${m}" aria-label="${monthLabel(m, true)} : ${eur(mv[i])}">
+            <span class="num" style="color:var(--ink)">${mv[i] >= 100000 ? (mv[i] / 100000).toFixed(1).replace(".", ",") + "k" : eur(mv[i])}</span>
+            <i style="height:${Math.max(2, Math.round(mv[i] / mmax * 100))}px"></i><span>${monthLabel(m)}</span></button>`).join("")}</div>
+        <span class="sub" style="font-size:12px">Toucher un mois ouvre ses dépenses.</span>
+      </div>
+    </div><div>
+      <div class="card">
+        <div class="row-between"><h2>Ce qui augmente</h2><span class="sub" style="font-size:12px">vs moy. 6 mois, même jour</span></div>
+        ${rising.length ? rising.map((r) => `
+          <button class="rise" data-cat="${esc(r.c)}" data-month="${M}">
+            <div class="row-between" style="width:100%;font-size:15px"><span style="font-weight:500">${esc(r.c)}</span><span class="num" style="font-weight:600;color:var(--up)">+${eur(r.delta)}</span></div>
+            <div class="bar" style="width:100%"><i style="width:${Math.round(r.delta / maxDelta * 100)}%;background:var(--up-bar)"></i></div>
+            <span class="sub" style="font-size:12px">${eur(r.v)} ce mois-ci${topMerch(r.c) ? " · " + esc(topMerch(r.c)) : ""}</span>
+          </button>`).join("") : `<span class="sub">Rien ne dépasse tes habitudes pour l'instant.</span>`}
+      </div>
+      ${nDiv ? `<button class="banner" data-go="todo">${svg("todo")}<span style="flex:1"><b>${nDiv} dépense${nDiv > 1 ? "s" : ""}</b> sans catégorie · ${eur(divAmt)}</span><b>Classer</b></button>` : ""}
+      ${fixedCard(true)}
+    </div></div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Dépenses (explorer)
+// ═══════════════════════════════════════════════════════════════════════════
+function filteredTx() {
+  const f = S.f, q = f.q.trim().toLowerCase();
+  return S.tx.filter((t) => {
+    if (!f.excl && isExcluded(t)) return false;
+    if (f.month && t.m !== f.month) return false;
+    if (f.cat && t.category !== f.cat) return false;
+    if (f.dir === "out" && t.amount_cents >= 0) return false;
+    if (f.dir === "in" && t.amount_cents <= 0) return false;
+    if (q) {
+      const hay = `${t.merchant} ${t.description} ${t.category} ${(Math.abs(t.amount_cents) / 100).toFixed(2).replace(".", ",")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+}
+
+function renderTx() {
+  const months = [...new Set(S.tx.map((t) => t.m))].sort().reverse();
+  const f = S.f;
+  $("v-tx").innerHTML = `
+    <div class="topbar"><h1>Dépenses</h1><button class="btn primary desk-only" data-action="add">${svg("plus", 18, 2.4)}Ajouter</button></div>
+    <label class="search">${svg("search", 18)}<input id="tx-q" type="search" placeholder="Marchand, description, montant…" value="${esc(f.q)}" aria-label="Rechercher"></label>
+    <div class="filters">
+      <select id="tx-month" aria-label="Mois"><option value="">Tous les mois</option>${months.map((m) => `<option value="${m}" ${m === f.month ? "selected" : ""}>${monthLabel(m, true)}</option>`).join("")}</select>
+      <select id="tx-cat" aria-label="Catégorie"><option value="">Toutes catégories</option>${S.categories.map((c) => `<option ${c === f.cat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      <select id="tx-dir" aria-label="Sens"><option value="out" ${f.dir === "out" ? "selected" : ""}>Sorties</option><option value="in" ${f.dir === "in" ? "selected" : ""}>Entrées</option><option value="all" ${f.dir === "all" ? "selected" : ""}>Tout</option></select>
+      <button id="tx-excl" class="chip ${f.excl ? "on" : ""}" aria-pressed="${f.excl}">${f.excl ? "✓ " : ""}Annulées / internes</button>
+    </div>
+    <div id="tx-summary" class="row-between sub" style="padding:0 4px"></div>
+    <div id="tx-list" style="display:flex;flex-direction:column;gap:12px"></div>`;
+  renderTxList();
+}
+
+function renderTxList() {
+  const rows = filteredTx();
+  const out = -sum(rows.filter((t) => t.amount_cents < 0 && !isExcluded(t)).map((t) => t.amount_cents));
+  const inn = sum(rows.filter((t) => t.amount_cents > 0 && !isExcluded(t)).map((t) => t.amount_cents));
+  $("tx-summary").innerHTML = `<span>${rows.length} opération${rows.length > 1 ? "s" : ""}</span><span class="num">Sorties ${eur(out)} · Entrées ${eur(inn)}</span>`;
+  if (!rows.length) { $("tx-list").innerHTML = `<div class="card empty">Aucune opération avec ces filtres.</div>`; return; }
+  const shown = rows.slice(0, S.f.limit);
+  const groups = [];
+  for (const t of shown) {
+    const g = groups[groups.length - 1];
+    if (g && g.date === t.date) g.items.push(t); else groups.push({ date: t.date, items: [t] });
+  }
+  const today = S.today.toISOString().slice(0, 10);
+  $("tx-list").innerHTML = groups.map((g) => {
+    const dt = new Date(g.date + "T12:00:00");
+    const label = g.date === today ? "Aujourd'hui" : `${DAYS[dt.getDay()]} ${dt.getDate()} ${MONTHS[dt.getMonth()]}${dt.getFullYear() !== S.today.getFullYear() ? " " + dt.getFullYear() : ""}`;
+    const tot = sum(g.items.filter((t) => !isExcluded(t)).map((t) => t.amount_cents));
+    return `<div style="display:flex;flex-direction:column;gap:6px">
+      <div class="daylabel"><span>${label}</span><span class="num">${signed(tot)}</span></div>
+      <div class="list">${g.items.map(txRow).join("")}</div></div>`;
+  }).join("") + (rows.length > shown.length ? `<button class="btn" id="tx-more">Afficher ${Math.min(200, rows.length - shown.length)} de plus (${rows.length - shown.length} restantes)</button>` : "");
+}
+
+function txRow(t) {
+  const name = t.merchant || t.description || t.type;
+  const excl = isExcluded(t);
+  const st = t.status === ST_CANCELLED ? "Annulée · " : t.status === ST_INTERNAL ? "Interne · " : "";
+  const fixed = S.fixedSet.has(t.merchant) ? " · fixe" : "";
+  return `<button class="txrow ${excl ? "excl" : ""}" data-tx="${t.id}">
+    <span class="avatar" style="background:${catColor(t.category)}22">${esc([...name][0] || "?")}</span>
+    <span class="txmain"><span>${esc(name)}</span><span style="${t.category === DIVERS ? "color:var(--up)" : ""}">${st}${esc(t.category === DIVERS ? "À classer" : t.category)}${fixed}</span></span>
+    <span class="amt num ${t.amount_cents > 0 ? "in" : ""}">${t.amount_cents > 0 ? "+" : ""}${eur(t.amount_cents, true)}</span></button>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Analyse
+// ═══════════════════════════════════════════════════════════════════════════
+function anaWindows() {
+  const M = curKey(), d = curDay(), { period, ref } = S.ana;
+  if (period === "m") {
+    const cur = spendBy([M], d);
+    const refs = {
+      prev: { name: monthLabel(shiftMonth(M, -1), true).split(" ")[0], map: spendBy([shiftMonth(M, -1)], d) },
+      avg: { name: "Moy. 6 mois", map: avgMaps(prevMonths(6).map((m) => spendBy([m], d))) },
+      ly: { name: monthLabel(shiftMonth(M, -12), true), map: spendBy([shiftMonth(M, -12)], d) },
+    };
+    return { cur, refs, curM: [M], label: `${MONTHS_LONG[S.today.getMonth()]}, au ${d}`, note: "à date égale (du 1er au " + d + ")", merch: (ms) => spendBy(ms, d, "merchant"), refMonths: { prev: [shiftMonth(M, -1)], avg: prevMonths(6), ly: [shiftMonth(M, -12)] } };
+  }
+  const n = period === "3m" ? 3 : 12;
+  const curM = prevMonths(n), prevM = prevMonths(n, shiftMonth(M, -n)), lyM = curM.map((m) => shiftMonth(m, -12));
   return {
-    responsive:true,
-    plugins:{
-      legend:{ labels:{ color:"#ccc", font:{size:11} } },
-      ...(extra.plugins||{})
-    },
-    scales:{
-      x:{ ticks:{color:"#888",font:{size:10},maxRotation:45}, grid:{color:"#1e1e32"} },
-      y:{ ticks:{color:"#888",font:{size:10}}, grid:{color:"#1e1e32"} },
-      ...(extra.scales||{})
-    },
-    ...extra
+    cur: spendBy(curM), curM, label: `${n} derniers mois complets`, note: `${monthLabel(curM[n - 1])} → ${monthLabel(curM[0])}`,
+    refs: { prev: { name: `${n} mois d'avant`, map: spendBy(prevM) }, ly: { name: "Un an plus tôt", map: spendBy(lyM) } },
+    merch: (ms) => spendBy(ms, 31, "merchant"), refMonths: { prev: prevM, ly: lyM },
   };
 }
 
-let _charts = {};
-let _allRows = [];
-function destroyCharts() {
-  // Chart.js
-  Object.values(_charts).forEach(c => { try { c.destroy(); } catch(e){} });
-  _charts = {};
-  // D3
-  ["#g1-monthly","#g3-sorties","#g3-sorties-month","#g3-sorties-6m",
-   "#g4-cumul-monthday","#g5-cumul"].forEach(id => {
-    const el = document.querySelector(id);
-    if (el) el.innerHTML = "";
-  });
+function catStatus(p, diff) {
+  if (Math.abs(diff) < 1000) return ["Maîtrisé", "b-ok", 1];
+  if (p <= -0.10) return ["En baisse", "b-down", 0];
+  if (p < 0.10) return ["Maîtrisé", "b-ok", 1];
+  if (p < 0.25) return ["À surveiller", "b-warn", 2];
+  return ["Dérape", "b-bad", 3];
 }
 
+function renderAna() {
+  const A = S.ana;
+  if (A.period !== "m" && A.ref === "avg") A.ref = "prev";
+  const W = anaWindows(), R = W.refs[A.ref];
+  const curT = total(W.cur), refT = total(R.map), tp = refT ? (curT - refT) / refT : 0;
+  const cats = [...new Set([...W.cur.keys(), ...R.map.keys()])].map((c) => {
+    const v = W.cur.get(c) || 0, r = R.map.get(c) || 0, diff = v - r, p = r ? diff / r : (v ? 1 : 0);
+    return { c, v, r, diff, p, st: catStatus(p, diff) };
+  }).filter((x) => x.v >= 100 || x.r >= 100).sort((a, b) => b.diff - a.diff);
+  const max = Math.max(1, ...cats.map((x) => Math.max(x.v, x.r)));
+  const nb = (l) => cats.filter((x) => x.st[2] === l).length;
+  const worst = cats.filter((x) => x.st[2] >= 2).slice(0, 2).map((x) => x.c);
 
-async function ensureCategories() {
-  if (window._cats && window._cats.length) return window._cats;
+  // camembert
+  const byV = [...W.cur.entries()].sort((a, b) => b[1] - a[1]);
+  const top = byV.slice(0, 7), rest = sum(byV.slice(7).map((x) => x[1]));
+  if (rest > 0) top.push(["Autres", rest]);
+  let acc = 0;
+  const stops = top.map(([c, v]) => { const a = acc; acc += v / (curT || 1) * 100; return `${c === "Autres" ? "#CBD5E1" : catColor(c)} ${a.toFixed(2)}% ${acc.toFixed(2)}%`; });
+
+  // marchands
+  const mc = W.merch(W.curM), mr = W.merch(W.refMonths[A.ref]);
+  const refDiv = A.ref === "avg" ? 6 : 1;
+  const merchants = [...mc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([m, v]) => {
+    const r = (mr.get(m) || 0) / refDiv; return { m, v, p: r ? (v - r) / r : null };
+  });
+
+  $("v-ana").innerHTML = `
+    <div class="topbar"><h1>Analyse</h1></div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="seg" role="group" aria-label="Période">${[["m", "Ce mois"], ["3m", "3 mois"], ["12m", "12 mois"]].map(([k, l]) => `<button data-period="${k}" class="${A.period === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="sub">Comparé à</span>
+        ${Object.entries(W.refs).map(([k, r]) => `<button class="chip ${A.ref === k ? "on" : ""}" data-ref="${k}">${esc(r.name)}</button>`).join("")}</div>
+    </div>
+    <div class="cols"><div>
+      <div class="hero" style="gap:8px">
+        <span class="light">${esc(W.label)} · ${esc(W.note)}</span>
+        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="num" style="font-size:34px;font-weight:700">${eur(curT)}</span><span class="num light" style="font-size:15px">contre ${eur(refT)}</span></div>
+        <span style="font-size:15px;font-weight:600;color:${tp <= -0.05 ? "#93C5FD" : tp < 0.05 ? "#86EFAC" : "#FDBA74"}">${!refT ? "Pas de référence pour comparer" : tp <= -0.05 ? "Moins que d'habitude : −" + eur(refT - curT) : tp < 0.05 ? "Dans tes habitudes" : "Au-dessus : +" + eur(curT - refT) + " (" + pct(tp) + ")"}</span>
+        <span class="light">${worst.length ? "Surtout " + worst.map(esc).join(" et ") + "." : "Aucune catégorie ne dérape."}</span>
+      </div>
+      <div class="card">
+        <div style="display:flex;flex-direction:column;gap:4px"><h2>Catégorie par catégorie</h2>
+          <span class="sub">${nb(3)} dérape · ${nb(2)} à surveiller · ${nb(1)} maîtrisée${nb(1) > 1 ? "s" : ""} · ${nb(0)} en baisse</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge b-down">En baisse</span><span class="badge b-ok">Maîtrisé ±10 %</span><span class="badge b-warn">À surveiller</span><span class="badge b-bad">Dérape +25 %</span></div>
+        ${cats.length ? cats.map((x) => `
+          <button class="catrow" data-cat="${esc(x.c)}" data-month="${A.period === "m" ? curKey() : ""}">
+            <div style="display:flex;align-items:center;gap:8px;width:100%"><span class="sq" style="background:${catColor(x.c)}"></span><span style="flex:1;font-size:15px;font-weight:500">${esc(x.c)}</span><span class="badge ${x.st[1]}">${x.st[0]}</span></div>
+            <div class="catbar" style="width:100%"><i style="width:${x.v / max * 100}%;background:${catColor(x.c)}"></i><b style="left:${x.r / max * 100}%"></b></div>
+            <div class="row-between sub" style="width:100%;font-size:12px"><span class="num"><b style="color:var(--ink)">${eur(x.v)}</b> · réf. ${eur(x.r)}</span>
+              <span class="num" style="font-weight:600;color:${x.st[2] >= 2 ? "var(--up)" : x.st[2] === 0 ? "var(--down)" : "var(--muted)"}">${signed(x.diff)}${x.r ? " (" + pct(x.p) + ")" : ""}</span></div>
+          </button>`).join("") : `<div class="empty">Aucune dépense sur cette période.</div>`}
+        <span class="sub" style="font-size:12px">Trait noir = la référence. « Maîtrisé » : moins de 10 % (ou 10 €) d'écart.</span>
+      </div>
+      ${monthGridCard()}
+    </div><div>
+      <div class="card">
+        <div class="row-between"><h2>Répartition</h2><span class="sub">${esc(W.label)}</span></div>
+        <div class="donutwrap">
+          <div class="donut" role="img" aria-label="Répartition des dépenses par catégorie" style="background:${curT ? `conic-gradient(${stops.join(",")})` : "#E5E7EB"}"><div><span class="sub" style="font-size:11px">Total</span><b class="num" style="font-size:15px">${eur(curT)}</b></div></div>
+          <div class="legend">${top.map(([c, v]) => `<div><span class="sq" style="background:${c === "Autres" ? "#CBD5E1" : catColor(c)}"></span><span>${esc(c)}</span><span class="num muted">${Math.round(v / (curT || 1) * 100)} %</span></div>`).join("")}</div>
+        </div>
+      </div>
+      ${fixedCard(false)}
+      ${rhythmCard()}
+      <div class="card" style="gap:4px">
+        <div class="row-between" style="padding-bottom:6px"><h2>Top marchands</h2><span class="sub">vs ${esc(R.name.toLowerCase())}</span></div>
+        ${merchants.map((x, i) => `<div style="display:flex;align-items:center;gap:10px;min-height:40px;border-top:1px solid var(--soft)">
+          <span class="num muted" style="width:18px;font-size:13px">${i + 1}</span><span style="flex:1;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.m)}</span>
+          <span class="num" style="font-size:12px;color:${x.p === null ? "var(--muted)" : x.p >= 0.1 ? "var(--up)" : x.p <= -0.1 ? "var(--down)" : "var(--muted)"}">${x.p === null ? "nouveau" : pct(x.p)}</span>
+          <span class="num" style="width:76px;text-align:right;font-size:15px;font-weight:600">${eur(x.v)}</span></div>`).join("") || `<div class="empty">—</div>`}
+      </div>
+      ${cumulCard()}
+    </div></div>`;
+}
+
+function monthGridCard() {
+  const M = curKey(), ms = [...prevMonths(5).reverse(), M], d = curDay();
+  const maps = ms.map((m) => spendBy([m]));
+  const totals = new Map();
+  maps.forEach((mp) => mp.forEach((v, k) => totals.set(k, (totals.get(k) || 0) + v)));
+  const cats = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map((x) => x[0]);
+  const cell = (c, i) => {
+    const v = maps[i].get(c) || 0;
+    const full = maps.slice(0, 5).map((mp) => mp.get(c) || 0), avg = sum(full) / 5;
+    const comp = i === 5 ? v * daysIn(M) / d : v;           // mois en cours : projeté
+    const r = avg ? comp / avg : (comp ? 2 : 1);
+    const bg = r >= 1.25 ? "#EA580C" : r >= 1.1 ? "#FED7AA" : r <= 0.9 ? "#BFDBFE" : "#F3F4F6";
+    return `<span class="num" style="background:${bg};${r >= 1.25 ? "color:#fff;font-weight:700" : ""}" title="${esc(c)} — ${monthLabel(ms[i], true)} : ${eur(v)}">${Math.round(v / 100)}</span>`;
+  };
+  return `<div class="card">
+    <div style="display:flex;flex-direction:column;gap:4px"><h2>Mois après mois</h2><span class="sub">En euros. Couleur = écart à la moyenne de la catégorie (mois en cours projeté).</span></div>
+    <div class="grid"><span></span>${ms.map((m) => `<span class="muted">${monthLabel(m)}</span>`).join("")}
+      ${cats.map((c) => `<span class="lab" title="${esc(c)}">${esc(c)}</span>${ms.map((_, i) => cell(c, i)).join("")}`).join("")}</div>
+    <div class="lgd" style="font-size:11px"><span><span class="sq" style="background:#BFDBFE"></span>moins</span><span><span class="sq" style="background:#F3F4F6;border:1px solid var(--line)"></span>habituel</span><span><span class="sq" style="background:#FED7AA"></span>plus</span><span><span class="sq" style="background:#EA580C"></span>beaucoup plus</span></div>
+  </div>`;
+}
+
+function fixedCard(compact) {
+  const M = curKey();
+  const list = S.fixed || [];
+  const spent = total(spendBy([M]));
+  const fixedPaid = sum(list.map((x) => x.paid));
+  const fixedTotal = sum(list.map((x) => Math.max(x.expected, x.paid)));
+  const remaining = sum(list.map((x) => Math.max(0, x.expected - x.paid)));
+  const variable = Math.max(0, spent - fixedPaid);
+  const share = fixedTotal + variable ? fixedTotal / (fixedTotal + variable) * 100 : 0;
+  if (!list.length) return compact ? "" : `<div class="card"><h2>Fixe ou variable</h2><span class="sub">Aucune dépense fixe repérée. Ouvre une opération (prêt, assurance, énergie, cours…) et coche « Dépense fixe ».</span></div>`;
+  const rows = (compact ? list.filter((x) => x.paid < x.expected).slice(0, 4) : list);
+  return `<div class="card">
+    <div style="display:flex;flex-direction:column;gap:4px"><div class="row-between"><h2>${compact ? "Fixes à venir" : "Fixe ou variable"}</h2>${compact ? `<button class="link" data-go="ana">Détail</button>` : ""}</div>
+      ${compact ? "" : `<span class="sub">Fixe = prévisible (prêt, assurances, énergie, abonnements, cours…). Repéré seul (même marchand ≥3 des 4 derniers mois, montant stable) ou marqué à la main.</span>`}</div>
+    ${compact ? "" : `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--soft)"><div style="width:${share}%;background:#4338CA"></div><div style="flex:1;background:var(--up-bar)"></div></div>
+    <div class="row-between" style="font-size:13px"><span><b class="num">${eur(fixedTotal)}</b> fixe · prévu</span><span><b class="num">${eur(variable)}</b> variable à ce jour</span></div>`}
+    <div>${rows.map((x) => `<div class="fx">
+      <span class="tick ${x.paid >= x.expected * 0.5 && x.paid > 0 ? "paid" : ""}" aria-label="${x.paid > 0 ? "payé" : "à venir"}">${x.paid > 0 ? "✓" : ""}</span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.merchant)}</span>
+        <span class="sub" style="font-size:12px">vers le ${x.day} · ${x.paid > 0 ? "payé " + eur(x.paid) : "à venir"}${x.auto ? " · repéré" : ""}</span></span>
+      <span class="num" style="font-size:14px;font-weight:600">${eur(Math.max(x.expected, x.paid))}</span>
+      ${compact ? "" : `<button class="iconbtn" data-unfix="${esc(x.merchant)}" aria-label="Ne plus compter ${esc(x.merchant)} comme fixe">${svg("close", 16)}</button>`}
+    </div>`).join("") || `<span class="sub">Tout est déjà payé ce mois-ci.</span>`}</div>
+    <div class="row-between" style="background:var(--soft);border-radius:12px;padding:10px 12px;font-size:13px"><span>Encore à payer ce mois</span><b class="num">${eur(remaining)}</b></div>
+  </div>`;
+}
+
+function rhythmCard() {
+  const M = curKey(), d = curDay(), last12 = prevMonths(12);
+  const cumul = (m, upTo) => { const a = new Array(31).fill(0); S.tx.forEach((t) => { if (t.m === m && isSpend(t)) a[t.day - 1] -= t.amount_cents; }); let s = 0; return a.slice(0, upTo).map((v) => (s += v)); };
+  const cur = cumul(M, d);
+  const refs = last12.map((m) => { const c = cumul(m, 31); return c; });
+  const avg = Array.from({ length: 31 }, (_, i) => sum(refs.map((c) => c[i])) / (refs.length || 1));
+  const proj = cur.length ? cur[cur.length - 1] + (avg[30] - avg[d - 1]) : 0;
+  const ymax = Math.max(1, avg[30], proj, ...cur);
+  const W = 326, H = 140, x = (i) => (i / 30) * W, y = (v) => H - 10 - (v / ymax) * (H - 24);
+  const pts = (arr) => arr.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const lx = x(d - 1), ly = y(cur[d - 1] || 0);
+  return `<div class="card">
+    <h2>Rythme du mois</h2><span class="sub">Dépenses cumulées du 1er au 31, comparées à la moyenne des 12 derniers mois.</span>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumul du mois : ${eur(cur[d - 1] || 0)} au ${d}, moyenne ${eur(avg[d - 1])} à la même date">
+      <line x1="0" y1="${H - 10}" x2="${W}" y2="${H - 10}" stroke="#E5E7EB"/>
+      <polyline points="${pts(avg)}" fill="none" stroke="#9CA3AF" stroke-width="2" stroke-dasharray="5 4"/>
+      <polyline points="${pts(cur)}" fill="none" stroke="#2F5BEA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="${lx}" y1="${ly}" x2="${W}" y2="${y(proj)}" stroke="#2F5BEA" stroke-width="1.5" stroke-dasharray="2 4"/>
+      <circle cx="${lx}" cy="${ly}" r="5" fill="#2F5BEA"/>
+    </svg>
+    <div class="lgd"><span><i style="width:14px;height:3px;background:#2F5BEA;display:inline-block"></i>Ce mois : ${eur(cur[d - 1] || 0)}</span><span><i style="width:14px;border-top:2px dashed #9CA3AF;display:inline-block"></i>Moyenne : ${eur(avg[d - 1])} au ${d}</span><span>Projection : <b class="num" style="color:var(--ink)">${eur(proj)}</b></span></div>
+  </div>`;
+}
+
+function cumulCard() {
+  const ms = [...prevMonths(11).reverse(), curKey()];
+  let si = 0, so = 0;
+  const ins = [], outs = [];
+  ms.forEach((m) => {
+    S.tx.forEach((t) => { if (t.m !== m) return; if (isIncome(t)) si += t.amount_cents; else if (isSpend(t)) so -= t.amount_cents; });
+    ins.push(si); outs.push(so);
+  });
+  const W = 326, H = 120, ymax = Math.max(1, si, so), x = (i) => (i / (ms.length - 1)) * W, y = (v) => H - 8 - (v / ymax) * (H - 16);
+  const pts = (a) => a.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  return `<div class="card"><h2>Entrées et sorties cumulées</h2><span class="sub">12 derniers mois (${monthLabel(ms[0])} → ${monthLabel(ms[11])}).</span>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Entrées ${eur(si)}, sorties ${eur(so)} sur 12 mois">
+      <line x1="0" y1="${H - 8}" x2="${W}" y2="${H - 8}" stroke="#E5E7EB"/>
+      <polyline points="${pts(ins)}" fill="none" stroke="#1D4ED8" stroke-width="3" stroke-linejoin="round"/>
+      <polyline points="${pts(outs)}" fill="none" stroke="#EA580C" stroke-width="3" stroke-linejoin="round"/></svg>
+    <div class="lgd"><span><i style="width:14px;height:3px;background:#1D4ED8;display:inline-block"></i>Entrées ${eur(si)}</span><span><i style="width:14px;height:3px;background:#EA580C;display:inline-block"></i>Sorties ${eur(so)}</span><span>Écart : <b class="num" style="color:var(--ink)">${signed(si - so)}</b></span></div></div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  À classer
+// ═══════════════════════════════════════════════════════════════════════════
+function topCategories(n) {
+  const c = new Map();
+  S.tx.forEach((t) => { if (isSpend(t) && t.category !== DIVERS) c.set(t.category, (c.get(t.category) || 0) + 1); });
+  return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map((x) => x[0]);
+}
+function groupByMerchant(filter) {
+  const g = new Map();
+  S.tx.forEach((t) => {
+    if (!filter(t)) return;
+    const k = t.merchant || t.description;
+    let e = g.get(k);
+    if (!e) g.set(k, e = { merchant: k, n: 0, total: 0, first: t.date, last: t.date, cat: t.category });
+    e.n++; e.total -= t.amount_cents; if (t.date < e.first) e.first = t.date; if (t.date > e.last) { e.last = t.date; e.cat = t.category; }
+  });
+  return [...g.values()];
+}
+const shortDate = (iso) => { const d = new Date(iso + "T12:00:00"); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`; };
+const catSelect = (merchant, current, placeholder) =>
+  `<select class="select" data-setcat="${esc(merchant)}" aria-label="Catégorie pour ${esc(merchant)}" style="min-height:38px;font-size:13px;width:auto;max-width:100%">${placeholder ? `<option value="">${placeholder}</option>` : ""}${S.categories.filter((c) => c !== DIVERS || !placeholder).map((c) => `<option ${c === current ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+
+function renderTodo() {
+  const div = groupByMerchant((t) => isSpend(t) && t.category === DIVERS).sort((a, b) => b.total - a.total);
+  const nTx = sum(div.map((x) => x.n));
+  const sugg = topCategories(4);
+  let body;
+  if (S.todoTab === "divers") {
+    body = div.length ? div.map((x) => `<div class="card" style="gap:10px">
+        <div class="row-between" style="align-items:flex-start"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><b style="font-size:16px;overflow-wrap:anywhere">${esc(x.merchant)}</b>
+          <span class="sub" style="font-size:12px">${x.n} opération${x.n > 1 ? "s" : ""} · ${x.first === x.last ? shortDate(x.last) : shortDate(x.first) + " → " + shortDate(x.last)}</span></div>
+          <b class="num" style="font-size:16px">${eur(x.total, true)}</b></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${sugg.map((c) => `<button class="chip" data-quickcat="${esc(c)}" data-merchant="${esc(x.merchant)}">${esc(c)}</button>`).join("")}
+          ${catSelect(x.merchant, "", "Autre…")}</div></div>`).join("")
+      : `<div class="card" style="background:var(--ok-bg);align-items:center;text-align:center"><b style="color:var(--ok-ink);font-size:17px">Tout est rangé</b><span style="color:var(--ok-ink);font-size:13px">Les règles sont enregistrées : les prochaines synchros seront classées toutes seules.</span></div>`;
+  } else {
+    const q = S.recQ.trim().toLowerCase();
+    const rec = groupByMerchant(isSpend).filter((x) => x.n >= 3 && (!q || `${x.merchant} ${x.cat}`.toLowerCase().includes(q))).sort((a, b) => b.total - a.total);
+    body = `<label class="search">${svg("search", 18)}<input id="rec-q" type="search" placeholder="Filtrer les marchands…" value="${esc(S.recQ)}" aria-label="Filtrer les marchands"></label>
+      <div class="list">${rec.slice(0, 150).map((x) => `<div style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-bottom:1px solid var(--soft)">
+        <div class="row-between"><b style="font-size:15px;min-width:0;overflow-wrap:anywhere">${esc(x.merchant)}${S.fixedSet.has(x.merchant) ? ' <span class="badge" style="background:#E0E7FF;color:#3730A3">fixe</span>' : ""}</b><b class="num">${eur(x.total)}</b></div>
+        <div class="row-between" style="align-items:center;flex-wrap:wrap"><span class="sub" style="font-size:12px">${x.n}× · moy. ${eur(x.total / x.n)}</span>${catSelect(x.merchant, x.cat, "")}</div></div>`).join("") || `<div class="empty">Aucun marchand.</div>`}</div>`;
+  }
+  $("v-todo").innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:4px"><h1>À classer</h1><span class="sub" style="font-size:14px">Un choix range le marchand et toutes ses opérations, passées et futures.</span></div>
+    <div class="seg" role="group" aria-label="Liste"><button data-todotab="divers" class="${S.todoTab === "divers" ? "on" : ""}">Sans catégorie · ${nTx}</button><button data-todotab="rec" class="${S.todoTab === "rec" ? "on" : ""}">Marchands récurrents</button></div>
+    ${body}`;
+}
+
+async function setCategory(merchant, category) {
   try {
-    const r = await apiFetch("/api/categories");
-    if (!r.ok) return [];
-    const j = await r.json();
-    window._cats = j.categories || [];
-    return window._cats;
-  } catch { return []; }
+    const r = await api("/api/categorie", { json: { merchant, category } });
+    toast(r.message || "Catégorie enregistrée");
+    await loadData();
+  } catch (e) { toast("❌ " + e.message); }
 }
 
-/* ═══════════════════════════════════════════
-   DRAWER TRANSACTIONS MOIS
-═══════════════════════════════════════════ */
-let _drawerState = null;
+async function setFixed(merchant, fixed) {
+  try {
+    await api("/api/fixed", { json: { merchant, fixed } });
+    S.fixedManual = { ...S.fixedManual }; if (fixed === null) delete S.fixedManual[merchant]; else S.fixedManual[merchant] = fixed;
+    computeFixed(); renderAll();
+    toast(fixed === false ? `« ${merchant} » n'est plus compté comme fixe` : fixed ? `« ${merchant} » compté comme dépense fixe` : "Détection automatique rétablie");
+  } catch (e) { toast("❌ " + e.message); }
+}
 
-function openDrawer(monthLabel, rows) {
-  _drawerState = { monthLabel, rows };
-  $("drawer-title").textContent = `📅 Transactions — ${monthLabel}`;
-
-  const countedRows = rows.filter(r => !isExcludedRow(r));
-  const ins    = countedRows.filter(r => parseEur(r["MONEY IN"])  > 0);
-  const outs   = countedRows.filter(r => parseEur(r["MONEY OUT"]) > 0);
-  const totalIn  = ins.reduce((s,r)  => s + parseEur(r["MONEY IN"]),  0);
-  const totalOut = outs.reduce((s,r) => s + parseEur(r["MONEY OUT"]), 0);
-
-  $("drawer-stats").innerHTML = `
-    <div class="drawer-stat"><div class="val pos">${fmtEur(totalIn)}</div><div class="lbl">Entrées</div></div>
-    <div class="drawer-stat"><div class="val neg">${fmtEur(totalOut)}</div><div class="lbl">Sorties</div></div>
-    <div class="drawer-stat"><div class="val ${totalIn-totalOut>=0?'pos':'neg'}">${fmtEur(totalIn-totalOut)}</div><div class="lbl">Net</div></div>
-    <div class="drawer-stat"><div class="val">${rows.length}</div><div class="lbl">Transactions</div></div>`;
-
-  const tbody = $("drawer-table").querySelector("tbody");
-  tbody.innerHTML = "";
-  // Trie du plus récent au plus ancien
-  const sorted = [...rows].sort((a, b) => {
-    // Comparaison ISO décroissante pour le plus récent en haut
-    return toISO(b.DATE).localeCompare(toISO(a.DATE));
-  });
-  sorted.forEach(r => {
-    const out = parseEur(r["MONEY OUT"]);
-    const inp = parseEur(r["MONEY IN"]);
-    const tr  = document.createElement("tr");
-    if (isExcludedRow(r)) tr.classList.add("tx-row-excluded");
-    tr.innerHTML = `
-      <td>${r.DATE||""}</td>
-      <td>${r.TYPE||""}</td>
-      <td class="desc-cell" title="${(r.MERCHANT||r.DESCRIPTION||"").replace(/"/g,"")}">${r.MERCHANT||r.DESCRIPTION||""}</td>
-      <td class="amt-in">${inp>0 ? fmtEur(inp) : ""}</td>
-      <td class="amt-out">${out>0 ? fmtEur(out) : ""}</td>
-      <td>${fmtEur(parseEur(r.BALANCE))}</td>
-      <td></td>`;
-    const statusCell = tr.lastElementChild;
-    const sel = document.createElement("select");
-    sel.className = "status-select";
-    Object.entries(STATUS_LABELS).forEach(([val, label]) => {
-      const opt = document.createElement("option");
-      opt.value = val;
-      opt.textContent = label;
-      if ((r.STATUS||"") === val) opt.selected = true;
-      sel.appendChild(opt);
-    });
-    sel.addEventListener("change", () => updateTransactionStatus(r, sel.value));
-    statusCell.appendChild(sel);
-    tbody.appendChild(tr);
-  });
-
-  $("month-drawer").classList.add("open");
+// ═══════════════════════════════════════════════════════════════════════════
+//  Feuilles (bottom sheet sur téléphone, panneau sur ordinateur)
+// ═══════════════════════════════════════════════════════════════════════════
+let sheetOnClose = null;
+function openSheet(title, html, { back = null, onClose = null } = {}) {
+  if (sheetOnClose && sheetOnClose !== onClose) { const f = sheetOnClose; sheetOnClose = null; f(); }
+  sheetOnClose = onClose;
+  $("sheet").innerHTML = `<div class="grab"></div><div class="sheethead">
+      ${back ? `<button class="iconbtn" data-sheetback aria-label="Retour">${svg("back", 20)}</button>` : ""}
+      <h2>${esc(title)}</h2><button class="iconbtn" data-closesheet aria-label="Fermer">${svg("close", 18)}</button></div>${html}`;
+  $("sheet").setAttribute("aria-label", title);
+  $("sheet")._back = back;
+  $("scrim").classList.remove("hidden"); $("sheet").classList.remove("hidden");
   document.body.style.overflow = "hidden";
 }
-
-function closeDrawer() {
-  $("month-drawer").classList.remove("open");
+function closeSheet() {
+  $("scrim").classList.add("hidden"); $("sheet").classList.add("hidden");
   document.body.style.overflow = "";
-  document.querySelectorAll(".monthly-table tbody tr.active-month")
-    .forEach(r => r.classList.remove("active-month"));
+  if (sheetOnClose) { const f = sheetOnClose; sheetOnClose = null; f(); }
 }
 
-$("drawer-close").addEventListener("click", closeDrawer);
-$("drawer-backdrop").addEventListener("click", closeDrawer);
-document.addEventListener("keydown", e => {
-  if (e.key !== "Escape") return;
-  closeDrawer();
-  closeUploadModal();
-});
-
-/* ═══════════════════════════════════════════
-   D3 — DONUT
-═══════════════════════════════════════════ */
-function renderD3Donut(catTotals, donutSelector="#d3-donut", legendSelector="#d3-legend") {
-  const svg = d3.select(donutSelector);
-  svg.selectAll("*").remove();
-  d3.select(legendSelector).html("");
-
-  const W=220, H=220, R=Math.min(W,H)/2-8, IR=R*0.54;
-  svg.attr("viewBox",`0 0 ${W} ${H}`).attr("width",W).attr("height",H);
-  const g = svg.append("g").attr("transform",`translate(${W/2},${H/2})`);
-
-  const data  = catTotals.filter(d=>d.total>0).sort((a,b)=>b.total-a.total);
-  const total = d3.sum(data, d=>d.total);
-
-  // ✅ Remplace genColors + scaleOrdinal par catColor direct
-  const color = d => catColor(d.cat);
-
-  const pie    = d3.pie().value(d=>d.total).sort(null);
-  const arc    = d3.arc().innerRadius(IR).outerRadius(R);
-  const arcHov = d3.arc().innerRadius(IR).outerRadius(R+8);
-
-  const lbl  = g.append("text").attr("text-anchor","middle").attr("dy","-0.3em")
-    .attr("fill","#a78bfa").attr("font-size",11).attr("font-weight",700);
-  const lbl2 = g.append("text").attr("text-anchor","middle").attr("dy","1.1em")
-    .attr("fill","#ccc").attr("font-size",10);
-  lbl.text("Total"); lbl2.text(fmtShort(total));
-
-  g.selectAll("path").data(pie(data)).join("path")
-    .attr("d", arc)
-    .attr("fill", d => color(d.data))       // ✅
-    .attr("stroke","#0b0b10").attr("stroke-width",2)
-    .on("mouseover", function(e,d){
-      d3.select(this).attr("d", arcHov);
-      lbl.text(d.data.cat); lbl2.text(fmtShort(d.data.total));
-    })
-    .on("mouseout", function(e,d){
-      d3.select(this).attr("d", arc);
-      lbl.text("Total"); lbl2.text(fmtShort(total));
-    });
-
-  const legendEl = d3.select(legendSelector);
-  data.forEach(d => {
-    const item = legendEl.append("div").attr("class","d3-legend-item");
-    item.append("div").attr("class","d3-legend-dot").style("background", catColor(d.cat)); // ✅
-    item.append("span").attr("class","d3-legend-name").text(d.cat);
-    item.append("span").attr("class","d3-legend-amt").text(fmtShort(d.total));
-  });
+function addSheet() {
+  const at = S.tr.last_sync_at ? new Date(S.tr.last_sync_at) : null;
+  openSheet("Ajouter", `<div>
+    <button class="menuitem" data-action="sync"><span class="ico" style="background:#DBEAFE;color:#1D4ED8">${svg("sync")}</span><span><b>Synchroniser Trade Republic</b><small>${at ? "Dernière synchro : " + at.toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "short" }) : "Jamais synchronisé"}</small></span></button>
+    <button class="menuitem" data-action="pdf"><span class="ico" style="background:#FFEDD5;color:#C2410C">${svg("pdf")}</span><span><b>Importer un relevé PDF</b><small>Trade Republic · les doublons sont ignorés</small></span></button>
+    <button class="menuitem" data-action="manual"><span class="ico" style="background:#DCFCE7;color:#15803D">${svg("pen")}</span><span><b>Saisir une opération</b><small>Espèces, oubli, autre banque</small></span></button>
+    <a class="menuitem" href="/api/export.csv"><span class="ico" style="background:var(--soft);color:#374151">${svg("down")}</span><span><b>Exporter en CSV</b><small>Toutes les opérations, ouvrable dans Excel</small></span></a>
+    <button class="menuitem" data-action="dedupe"><span class="ico" style="background:var(--soft);color:#374151">${svg("broom")}</span><span><b>Nettoyer les doublons</b><small>Supprime les opérations en double</small></span></button>
+    <a class="menuitem" href="/ancien"><span class="ico" style="background:var(--soft);color:#374151">${svg("old")}</span><span><b>Ancienne interface</b><small>Le temps de valider la nouvelle</small></span></a>
+    <button class="menuitem" data-action="logout"><span class="ico" style="background:var(--soft);color:#374151">${svg("out")}</span><span><b>Se déconnecter</b></span></button>
+    ${S.version ? `<span class="sub" style="display:block;text-align:center;padding-top:8px;font-size:11px">Version ${esc(S.version)}</span>` : ""}
+  </div>`);
 }
 
+function txSheet(id) {
+  const t = S.tx.find((x) => x.id === id);
+  if (!t) return;
+  const name = t.merchant || t.description;
+  const sugg = [...new Set([t.category, ...topCategories(6)])].filter((c) => c !== DIVERS).slice(0, 6);
+  const stVal = t.status === ST_CANCELLED ? ST_CANCELLED : t.status === ST_INTERNAL ? ST_INTERNAL : ST_ACTIVE;
+  const dt = new Date(t.date + "T12:00:00");
+  const isFixed = S.fixedSet.has(t.merchant);
+  openSheet(name, `
+    <div class="row-between" style="align-items:flex-start"><span class="sub">${DAYS[dt.getDay()]} ${dt.getDate()} ${MONTHS_LONG[dt.getMonth()].toLowerCase()} ${dt.getFullYear()} · ${esc(t.type || "—")}</span>
+      <b class="num" style="font-size:22px;${t.amount_cents > 0 ? "color:var(--down)" : ""}">${t.amount_cents > 0 ? "+" : ""}${eur(t.amount_cents, true)}</b></div>
+    <span class="sub" style="font-size:12px;background:var(--soft);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere">Libellé : ${esc(t.description)}</span>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <b style="font-size:13px">Catégorie</b>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${sugg.map((c) => `<button class="chip ${c === t.category ? "on" : ""}" data-quickcat="${esc(c)}" data-merchant="${esc(t.merchant)}">${esc(c)}</button>`).join("")}</div>
+      ${catSelect(t.merchant, t.category === DIVERS ? "" : t.category, "Autre catégorie…")}
+      <span class="sub" style="font-size:12px">S'applique à toutes les opérations « ${esc(t.merchant)} », passées et futures.</span>
+    </div>
+    ${t.amount_cents < 0 ? `<label style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"><input type="checkbox" id="fx-toggle" ${isFixed ? "checked" : ""} style="width:20px;height:20px"> <span><b>Dépense fixe</b> (prévisible : prêt, assurance, énergie, cours…)</span></label>` : ""}
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <b style="font-size:13px">Compter cette opération ?</b>
+      <div class="seg" role="group" aria-label="Statut">${[[ST_ACTIVE, "Oui"], [ST_CANCELLED, "Annulée"], [ST_INTERNAL, "Interne"]].map(([v, l]) => `<button data-status="${v}" data-id="${t.id}" class="${stVal === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      <span class="sub" style="font-size:12px">Annulée = remboursée. Interne = virement entre mes comptes. Les deux sont exclues des totaux.</span>
+    </div>`);
+  const fx = $("fx-toggle");
+  if (fx) fx.addEventListener("change", () => setFixed(t.merchant, fx.checked));
+}
 
-/* ═══════════════════════════════════════════
-   TABLEAU RÉCURRENCE
-═══════════════════════════════════════════ */
-function renderRecurrenceTable(merchantMap) {
-  const byCategory = {};
-  Object.values(merchantMap).forEach(m => {
-    if (!byCategory[m.category]) byCategory[m.category] = [];
-    byCategory[m.category].push(m);
-  });
-
-  const catsSorted = Object.entries(byCategory)
-    .map(([cat,merchants]) => ({
-      cat,
-      merchants: merchants.sort((a,b)=>b.total-a.total),
-      total: merchants.reduce((s,m)=>s+m.total,0),
-      count: merchants.reduce((s,m)=>s+m.count,0)
-    }))
-    .sort((a,b)=>b.total-a.total);
-
-  const wrap = $("rec-table-wrap");
-  wrap.innerHTML = "";
-  const table  = document.createElement("table");
-  table.className = "rec-group";
-  const thead  = document.createElement("thead");
-  thead.className = "rec-thead";
-  thead.innerHTML = `<tr>
-    <th>Catégorie / Marchand</th>
-    <th style="text-align:right">Occurrences</th>
-    <th style="text-align:right">Montant cumulé</th>
-    <th>Recatégoriser</th>
-  </tr>`;
-  table.appendChild(thead);
-
-  const tbody = document.createElement("tbody");
-  const catList = window._cats || [];
-  const pendingChanges = new Map();   // merchant -> nouvelle categorie
-  const pendingRows = [];             // {sel, row, merchant, original}
-
-  const batchBar   = $("rec-batch-bar");
-  const batchCount = $("rec-batch-count");
-  const batchApply = $("rec-batch-apply");
-  const batchCancel = $("rec-batch-cancel");
-
-  function refreshBatchBar() {
-    const n = pendingChanges.size;
-    batchBar.style.display = n ? "flex" : "none";
-    batchCount.textContent = n ? `${n} modification(s) en attente` : "";
-  }
-
-  catsSorted.forEach((catObj, ci) => {
-    const catRow = document.createElement("tr");
-    catRow.className = "rec-cat-row";
-    catRow.innerHTML = `
-      <td><span class="rec-chevron" id="chev-${ci}">▶</span>${catObj.cat}
-        <span style="color:var(--muted);font-weight:400;font-size:0.75rem;margin-left:0.3rem">(${catObj.merchants.length})</span>
-      </td>
-      <td style="text-align:right">${catObj.count}</td>
-      <td class="neg" style="text-align:right">${fmtEur(catObj.total)}</td>
-      <td></td>`;
-    catRow.addEventListener("click", () => toggleGroup(ci));
-    tbody.appendChild(catRow);
-
-    catObj.merchants.forEach(m => {
-      const row = document.createElement("tr");
-      row.className = "rec-merchant-row";
-      row.dataset.group  = ci;
-      row.dataset.search = `${m.merchant} ${catObj.cat}`.toLowerCase();
-
-      const td1 = document.createElement("td"); td1.textContent = m.merchant;
-      const td2 = document.createElement("td"); td2.style.textAlign="right"; td2.textContent = m.count;
-      const td3 = document.createElement("td"); td3.className="neg"; td3.style.textAlign="right"; td3.textContent = fmtEur(m.total);
-      const td4 = document.createElement("td"); td4.className = "rec-action";
-
-      const sel = document.createElement("select");
-      sel.className = "rec-cat-select";
-      const defaultOpt = document.createElement("option");
-      defaultOpt.value = ""; defaultOpt.textContent = catList.length ? "— choisir —" : catObj.cat;
-      sel.appendChild(defaultOpt);
-      catList.forEach(c => {
-        const o = document.createElement("option");
-        o.value = c; o.textContent = c;
-        if (c === catObj.cat) o.selected = true;
-        sel.appendChild(o);
-      });
-
-      // Pas d'appel réseau immédiat : la modification reste "en attente" tant
-      // que le bouton global "Appliquer les modifications" n'est pas cliqué,
-      // ce qui permet de recatégoriser plusieurs marchands d'affilée.
-      sel.addEventListener("change", e => {
-        e.stopPropagation();
-        if (sel.value && sel.value !== catObj.cat) {
-          pendingChanges.set(m.merchant, sel.value);
-          row.classList.add("rec-pending");
-        } else {
-          pendingChanges.delete(m.merchant);
-          row.classList.remove("rec-pending");
-        }
-        refreshBatchBar();
-      });
-
-      pendingRows.push({ sel, row, merchant: m.merchant, original: catObj.cat });
-
-      td4.appendChild(sel);
-      row.appendChild(td1); row.appendChild(td2); row.appendChild(td3); row.appendChild(td4);
-      tbody.appendChild(row);
-    });
-  });
-
-  table.appendChild(tbody);
-  wrap.appendChild(table);
-  refreshBatchBar();
-
-  batchCancel.onclick = () => {
-    pendingChanges.clear();
-    pendingRows.forEach(({ sel, row, original }) => {
-      sel.value = original;
-      row.classList.remove("rec-pending");
-    });
-    refreshBatchBar();
-  };
-
-  batchApply.onclick = async () => {
-    if (!pendingChanges.size) return;
-    batchApply.disabled = true;
-    const updates = [...pendingChanges.entries()].map(([merchant, category]) => ({ merchant, category }));
+function pdfSheet() {
+  openSheet("Importer un PDF", `
+    <form id="pdf-form" style="display:flex;flex-direction:column;gap:14px">
+      <label style="display:flex;flex-direction:column;align-items:center;gap:8px;border:2px dashed #D1D5DB;border-radius:16px;padding:24px 16px;text-align:center">
+        <b>Choisir le relevé PDF Trade Republic</b><span class="sub">Les opérations déjà présentes sont reconnues et ignorées (3 Mo max).</span>
+        <input type="file" name="pdf" accept="application/pdf,.pdf" required></label>
+      <div id="pdf-msg" class="msg hidden" role="status"></div>
+      <button class="btn primary block" type="submit">Importer</button>
+      <span class="sub" style="font-size:12px">Belfius : bientôt via Claude (connecteur), qui lira le PDF et proposera l'import à valider.</span>
+    </form>`, { back: addSheet });
+  $("pdf-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button[type=submit]"), msg = $("pdf-msg");
+    btn.disabled = true; btn.textContent = "Import en cours…";
     try {
-      const resp = await apiFetch("/api/categorie", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ updates }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (resp.status === 401 && data.auth_required) {
-        showPinOverlay("form");
-        throw new Error("Session expirée — saisissez le code.");
-      }
-      if (!resp.ok) throw new Error(data.error || resp.statusText);
-      $("upload-status").textContent = data.message || "✅ Catégories enregistrées.";
-      pendingChanges.clear();
-      const r2 = await apiFetch("/api/load_releve");
-      if (!r2.ok) throw new Error("Rechargement impossible");
-      const text = await r2.text();
-      await render(parseCSV(text));
+      const r = await fetch("/api/releve/pdf", { method: "POST", body: new FormData(e.target), credentials: "same-origin" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || r.statusText);
+      msg.className = "msg ok"; msg.textContent = `✓ ${d.message}`;
+      await loadData();
+    } catch (err) { msg.className = "msg err"; msg.textContent = "❌ " + err.message; }
+    btn.disabled = false; btn.textContent = "Importer";
+  });
+}
+
+function manualSheet() {
+  const today = new Date(S.today.getTime() - S.today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  openSheet("Nouvelle opération", `
+    <form id="man-form" style="display:flex;flex-direction:column;gap:12px">
+      <div class="seg" role="group" aria-label="Sens"><button type="button" data-dir="out" class="on">Dépense</button><button type="button" data-dir="in">Entrée</button></div>
+      <label class="field">Montant (€)<input name="amount" inputmode="decimal" placeholder="0,00" required></label>
+      <label class="field">Description<input name="description" placeholder="ex. Marché du samedi" required maxlength="200"></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label class="field">Date<input name="date" type="date" value="${today}" required></label>
+        <label class="field">Catégorie<select name="category" required>${S.categories.map((c) => `<option ${c === DIVERS ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+      </div>
+      <label style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px"><input type="checkbox" name="count" checked style="width:20px;height:20px"> Compter dans les totaux (décocher pour un virement interne)</label>
+      <div id="man-msg" class="msg hidden" role="status"></div>
+      <button class="btn primary block" type="submit">Ajouter</button>
+    </form>`, { back: addSheet });
+  const form = $("man-form");
+  let dir = "out";
+  form.querySelectorAll("[data-dir]").forEach((b) => b.addEventListener("click", () => {
+    dir = b.dataset.dir; form.querySelectorAll("[data-dir]").forEach((x) => x.classList.toggle("on", x === b));
+  }));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form), msg = $("man-msg");
+    const amount = parseFloat(String(fd.get("amount")).replace(/\s/g, "").replace(",", "."));
+    try {
+      await api("/api/transaction/manual", { json: {
+        direction: dir, amount, description: fd.get("description"), date: fd.get("date"),
+        category: fd.get("category"), status: fd.get("count") ? ST_ACTIVE : ST_INTERNAL } });
+      closeSheet(); toast("✓ Opération ajoutée"); await loadData();
+    } catch (err) { msg.className = "msg err"; msg.textContent = "❌ " + err.message; }
+  });
+}
+
+// ---- Synchro Trade Republic ------------------------------------------------
+const TR = { sid: null, timer: null };
+function trStop() { TR.sid = null; clearInterval(TR.timer); TR.timer = null; }
+
+function syncSheet() {
+  trStop();
+  openSheet("Trade Republic", `
+    <form id="tr-form" style="display:flex;flex-direction:column;gap:14px">
+      <span class="sub" style="font-size:14px">Tes identifiants servent uniquement à cette connexion. Ils ne sont jamais enregistrés.</span>
+      <label class="field">Téléphone (format international)<input name="phone" type="tel" placeholder="+32470123456" autocomplete="tel" required></label>
+      <label class="field">PIN Trade Republic<input name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required></label>
+      <label style="display:flex;align-items:center;gap:10px;font-size:13px;min-height:40px"><input type="checkbox" name="full" style="width:18px;height:18px"> Tout re-télécharger (synchro complète, plus lente)</label>
+      <div id="tr-msg" class="msg hidden" role="status"></div>
+      <button class="btn primary block" type="submit">Se connecter</button>
+    </form>`, { back: addSheet, onClose: trStop });
+  $("tr-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target, fd = new FormData(form), msg = $("tr-msg"), btn = form.querySelector("button[type=submit]");
+    const phone = String(fd.get("phone")).replace(/\s/g, ""), pin = String(fd.get("pin")).trim(), full = !!fd.get("full");
+    form.reset();
+    if (!/^\+\d{9,15}$/.test(phone)) { msg.className = "msg err"; msg.textContent = "Téléphone invalide (format +32470123456)."; return; }
+    btn.disabled = true; btn.textContent = "Connexion…";
+    msg.className = "msg info"; msg.textContent = "Connexion à Trade Republic…";
+    try {
+      const d = await api("/api/tr/sync/init", { json: { phone, pin, full } });
+      trWait(d, full);
+    } catch (err) { msg.className = "msg err"; msg.textContent = "❌ " + err.message; btn.disabled = false; btn.textContent = "Se connecter"; }
+  });
+}
+
+function trWait(init, full) {
+  TR.sid = init.session_id;
+  let left = init.countdown_seconds || 120;
+  const codeForm = `<form id="tr-code" style="display:flex;flex-direction:column;gap:10px;align-self:stretch">
+      <label class="field">Code de l'application<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></label>
+      <button class="btn primary block" type="submit">Valider</button></form>`;
+  openSheet("Trade Republic", `
+    <div style="display:flex;flex-direction:column;gap:16px;align-items:center;text-align:center;padding:8px 0">
+      <div style="width:72px;height:72px;border-radius:36px;background:#DBEAFE;color:#1D4ED8;display:flex;align-items:center;justify-content:center">${svg("phone", 34)}</div>
+      <b style="font-size:17px">${init.needs_code ? "Saisis le code de ton application" : "Confirme dans l'app Trade Republic"}</b>
+      <span class="sub" style="font-size:14px">${init.needs_code ? "Ton compte demande un code d'authentification." : "Une notification vient d'arriver sur ton téléphone. Dès que tu valides, la synchro démarre seule."}</span>
+      <span class="sub" id="tr-left" aria-live="polite"></span>
+      ${init.needs_code ? codeForm : ""}
+      <div id="tr-msg" class="msg hidden" role="status" style="align-self:stretch"></div>
+    </div>`, { back: syncSheet, onClose: trStop });
+  const tick = () => {
+    const el = $("tr-left"); if (!el) return;
+    if (left <= 0) { el.textContent = "Délai dépassé : recommence."; trStop(); return; }
+    el.textContent = `En attente… ${Math.floor(left / 60)}:${pad(left % 60)} restantes`; left--;
+  };
+  tick(); TR.timer = setInterval(tick, 1000);
+  if (init.needs_code) {
+    $("tr-code").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const code = String(new FormData(e.target).get("code")).trim();
+      if (!/^\d{4,8}$/.test(code)) { trMsg("err", "Code invalide (4 à 8 chiffres)."); return; }
+      trVerify(code, full);
+    });
+  } else trPoll(full);
+}
+function trMsg(kind, text) { const m = $("tr-msg"); if (m) { m.className = "msg " + kind; m.textContent = text; } }
+
+async function trPoll(full) {
+  const sid = TR.sid; let misses = 0;
+  while (TR.sid === sid) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if (TR.sid !== sid) return;
+    try {
+      const d = await api("/api/tr/sync/status", { json: { session_id: sid } });
+      if (d.status === "CONFIRMED" || d.status === "COMPLETED") { await trVerify("", full); return; }
+      if (d.status === "PENDING") { misses = 0; continue; }
+      if (d.status) { trMsg("err", `Connexion refusée ou expirée (${d.status}). Recommence.`); trStop(); return; }
+      if (++misses >= 5) { trMsg("err", "Trade Republic ne répond plus. Recommence."); trStop(); return; }
     } catch (err) {
-      $("upload-status").textContent = `❌ ${err.message}`;
-    } finally {
-      batchApply.disabled = false;
-    }
-  };
-
-  function toggleGroup(ci) {
-    const rows    = tbody.querySelectorAll(`tr[data-group="${ci}"]`);
-    const chevron = $(`chev-${ci}`);
-    const isOpen  = chevron.classList.contains("open");
-    rows.forEach(r => r.classList.toggle("visible",!isOpen));
-    chevron.classList.toggle("open",!isOpen);
-  }
-
-  $("rec-search").oninput = function() {
-    const q = this.value.toLowerCase().trim();
-    if (!q) {
-      tbody.querySelectorAll(".rec-merchant-row").forEach(r=>r.classList.remove("visible"));
-      tbody.querySelectorAll(".rec-cat-row").forEach(r=>r.style.display="");
-      tbody.querySelectorAll(".rec-chevron").forEach(c=>c.classList.remove("open"));
-      return;
-    }
-    const openGroups = new Set();
-    tbody.querySelectorAll(".rec-merchant-row").forEach(r => {
-      const match = r.dataset.search.includes(q);
-      r.classList.toggle("visible",match);
-      if (match) openGroups.add(r.dataset.group);
-    });
-    tbody.querySelectorAll(".rec-cat-row").forEach((r,i) => {
-      r.style.display = openGroups.has(String(i)) ? "" : "none";
-      const chev = $(`chev-${i}`);
-      if (chev) chev.classList.toggle("open", openGroups.has(String(i)));
-    });
-  };
-}
-
-/* ═══════════════════════════════════════════
-   RENDER PRINCIPAL
-═══════════════════════════════════════════ */
-/* ── D3 Helpers Charts ── */
-function d3ChartSize(selector) {
-  const el = typeof selector === "string" ? document.querySelector(selector) : selector;
-  const w = el.clientWidth || 400;
-  const isMobile = window.innerWidth < 600;
-  return { w, h: isMobile ? 200 : 300 };
-}
-
-function d3Tooltip() {
-  let tip = document.getElementById("d3-tip-global");
-  if (!tip) {
-    tip = document.createElement("div");
-    tip.id = "d3-tip-global";
-    tip.style.cssText = `position:fixed;background:#1e1e32;border:1px solid #333;
-      color:#eee;padding:8px 12px;border-radius:8px;font-size:12px;
-      pointer-events:none;opacity:0;transition:opacity .15s;z-index:9999;`;
-    document.body.appendChild(tip);
-  }
-  return {
-    show(html, evt) {
-      tip.innerHTML = html;
-      tip.style.opacity = 1;
-      tip.style.left = (evt.clientX + 14) + "px";
-      tip.style.top  = (evt.clientY - 28) + "px";
-    },
-    hide() { tip.style.opacity = 0; }
-  };
-}
-
-const CAT_COLORS = {
-  "🛒 Alimentation / Courses":           "#e74c3c",
-  "🍕 Resto / Bar / Café":               "#e67e22",
-  "🏦 Banque / Finance / Investissement": "#f1c40f",
-  "🛍️ Bazar / Discount":                 "#2ecc71",
-  "🐾 Animaux":                           "#1abc9c",
-  "⛽ Transport / Carburant":             "#3498db",
-  "🏠 Maison / Logement":                "#9b59b6",
-  "🏋️ Sport / Loisirs":                  "#e91e63",
-  "👗 Mode / Shopping":                   "#00bcd4",
-  "💊 Santé / Pharmacie":                "#8bc34a",
-  "🛍️ Amazon / E-commerce":              "#ff9800",
-  "📺 Streaming / IA / Abonnement":      "#607d8b",
-  "💻 High-Tech":                         "#673ab7",
-  "🎮 Jeux vidéo":                        "#4caf50",
-  "🎭 Culture / Événements":             "#f06292",
-  "✈️ Vacances / Hébergement":           "#29b6f6",
-  "💐 Fleurs / Cadeaux":                 "#ec407a",
-  "💇 Beauté / Bien-être":               "#ab47bc",
-  "📦 Livraison / Colis":                "#78909c",
-  "👶 Enfants / Jouets":                  "#ffca28",
-  "🎓 Education / Formation":            "#26a69a",
-  "❓ Divers":                            "#aaaaaa",
-};
-
-function catColor(name) {
-  return CAT_COLORS[name] ?? "#aaaaaa";
-}
-
-let CATEGORIES = {};
-
-async function loadCategories() {
-  const res = await fetch("/api/categories/full");
-  if (!res.ok) throw new Error("Impossible de charger les catégories");
-  CATEGORIES = await res.json();
-}
-
-function getCategoryForMerchant(desc) {
-
-  if (!desc || !CATEGORIES) return "❓ Divers";
-
-  const descUpper = desc.toUpperCase().trim();
-  const km = CATEGORIES.known_merchants;
-
-  // 1. Lookup exact en majuscules
-  if (km[descUpper]) return km[descUpper];
-
-  // 2. Lookup partiel — la clé est contenue dans desc ou vice versa
-  for (const [key, cat] of Object.entries(km)) {
-    if (descUpper.includes(key) || key.includes(descUpper)) {
-      return cat;
+      if (++misses >= 5 || /expir/i.test(err.message)) { trMsg("err", "❌ " + err.message); trStop(); return; }
     }
   }
-
-  // 3. Keywords par catégorie
-  const descLower = desc.toLowerCase();
-  for (const [cat, data] of Object.entries(CATEGORIES.categories)) {
-    if (cat === "❓ Divers") continue;
-
-    for (const kw of (data.keywords ?? [])) {
-      if (descLower.includes(kw.toLowerCase())) return cat;
-    }
-
-    for (const m of (data.merchants ?? [])) {
-      if (descLower.includes(m.toLowerCase())) return cat;
-    }
-  }
-
-  return "❓ Divers";
 }
 
-function renderBarH(selector, data, { colorFn, labelFn, fmt } = {}) {
-  const container = document.querySelector(selector);
-  if (!container) return;
-  container.innerHTML = "";
-
-  const margin = { top: 8, right: 80, bottom: 8, left: 160 };
-  const rowH = 18; // Hauteur réduite des barres
-  const totalH = data.length * rowH + margin.top + margin.bottom;
-  const w = container.clientWidth || 400;
-  const innerW = w - margin.left - margin.right;
-  const tip = d3Tooltip();
-
-  const x = d3.scaleLinear()
-    .domain([0, d3.max(data, d => d.value) || 1])
-    .range([0, innerW]);
-
-  const svg = d3.select(selector).append("svg")
-    .attr("width", "100%")
-    .attr("viewBox", `0 0 ${w} ${totalH}`)
-    .attr("preserveAspectRatio", "xMidYMid meet");
-
-  const g = svg.append("g")
-    .attr("transform", `translate(${margin.left},${margin.top})`);
-
-  const rows = g.selectAll("g.row")
-    .data(data).enter().append("g")
-    .attr("class", "row")
-    .attr("transform", (d, i) => `translate(0,${i * rowH})`);
-
-  // Label gauche
-  rows.append("text")
-    .attr("x", -8).attr("y", rowH / 2 + 3)
-    .attr("text-anchor", "end")
-    .attr("fill", "#ccc").attr("font-size", 10)
-    .text(d => {
-      const txt = labelFn ? labelFn(d) : (d.label ?? "—");
-      return String(txt).substring(0, 22);
-    });
-
-  // Barre
-  rows.append("rect")
-    .attr("y", 3).attr("height", rowH - 6).attr("rx", 3)
-    .attr("fill", d => d.color ?? "#e05c5c")
-    .attr("width", d => Math.max(2, x(d.value)))
-    .on("mousemove", (evt, d) => {
-      tip.show(`<b>${labelFn ? labelFn(d) : d.label}</b><br>${fmt ? fmt(d.value) : d.value}`, evt);
-    })
-    .on("mouseleave", () => tip.hide());
-
-  // Valeur droite
-  rows.append("text")
-    .attr("x", d => Math.max(2, x(d.value)) + 6)
-    .attr("y", rowH / 2 + 3)
-    .attr("fill", "#aaa").attr("font-size", 9)
-    .text(d => fmt ? fmt(d.value) : fmtEur(d.value)); // ✅ valeur €, pas le label
-
-}
-
-
-async function render(rows) {
-  _allRows = rows;
-  destroyCharts();
-  await ensureCategories();
-
-  const dailyIn={}, dailyOut={}, monthlyIn={}, monthlyOut={};
-  const categoryTotals={}, merchantMap={}, descSortiesMonthly={};
-  const catTotalsByMonth = {};
-  const merchantOutByMonth = {};
-  const dayCumulByMonth = {};
-  let totalIn=0, totalOut=0;
-  let excludedCount=0, excludedIn=0, excludedOut=0;
-
-  /* Index rows par mois */
-  const rowsByMonth = {};
-
-  rows.forEach(r => {
-    const inp = parseEur(r["MONEY IN"]);
-    const out = parseEur(r["MONEY OUT"]);
-    const iso  = toISO(r.DATE||"");
-    const mKey = monthKey(r.DATE||"");
-    const excluded = isExcludedRow(r);
-
-    if (!rowsByMonth[mKey]) rowsByMonth[mKey] = [];
-    rowsByMonth[mKey].push(r);
-    if (!dayCumulByMonth[mKey]) dayCumulByMonth[mKey] = Array.from({length:31}, () => ({in:0, out:0}));
-
-    if (excluded) {
-      excludedCount += 1;
-      excludedIn  += inp;
-      excludedOut += out;
-    }
-
-    if (inp > 0 && !excluded) {
-      totalIn += inp;
-      dailyIn[iso]    = (dailyIn[iso]||0) + inp;
-      monthlyIn[mKey] = (monthlyIn[mKey]||0) + inp;
-      const dayNum = parseInt((r.DATE||"").split(/\s+/)[0], 10);
-      if (!Number.isNaN(dayNum) && dayNum >= 1 && dayNum <= 31) {
-        dayCumulByMonth[mKey][dayNum - 1].in += inp;
-      }
-    }
-    if (out > 0 && !excluded) {
-      totalOut += out;
-      dailyOut[iso]    = (dailyOut[iso]||0) + out;
-      monthlyOut[mKey] = (monthlyOut[mKey]||0) + out;
-
-      const category = (r.CATEGORY||"❓ Divers").trim();
-      categoryTotals[category] = (categoryTotals[category]||0) + out;
-      if (!catTotalsByMonth[mKey]) catTotalsByMonth[mKey] = {};
-      catTotalsByMonth[mKey][category] = (catTotalsByMonth[mKey][category]||0) + out;
-
-      const mKey2 = r.MERCHANT||r.DESCRIPTION||"—";
-      if (!merchantMap[mKey2]) merchantMap[mKey2] = {merchant:mKey2, category, count:0, total:0};
-      merchantMap[mKey2].count += 1;
-      merchantMap[mKey2].total += out;
-      if (!merchantOutByMonth[mKey]) merchantOutByMonth[mKey] = {};
-      merchantOutByMonth[mKey][mKey2] = (merchantOutByMonth[mKey][mKey2]||0) + out;
-
-      const desc = (r.MERCHANT||r.DESCRIPTION||"—").trim();
-      if (!descSortiesMonthly[desc]) descSortiesMonthly[desc] = {};
-      descSortiesMonthly[desc][mKey] = (descSortiesMonthly[desc][mKey]||0) + out;
-
-      const dayNum = parseInt((r.DATE||"").split(/\s+/)[0], 10);
-      if (!Number.isNaN(dayNum) && dayNum >= 1 && dayNum <= 31) {
-        dayCumulByMonth[mKey][dayNum - 1].out += out;
-      }
-    }
-  });
-
-  const noteEl = $("excluded-note");
-  if (noteEl) {
-    noteEl.textContent = excludedCount
-      ? `🔁 ${excludedCount} transaction(s) annulée(s)/interne(s) exclue(s) des totaux ci-dessus (${fmtEur(excludedOut)} sortie(s), ${fmtEur(excludedIn)} entrée(s))`
-      : "";
-  }
-
-  const months = [...new Set([...Object.keys(monthlyOut),...Object.keys(monthlyIn)])].sort();
-  
-  const latestMonth = months.length ? months[months.length - 1] : "";
-  const net = totalIn - totalOut;
-
-  /* ── KPIs ── */
-  $("kpi-out").textContent    = fmtEur(totalOut);
-  $("kpi-in").textContent     = fmtEur(totalIn);
-  $("kpi-net").textContent    = fmtEur(net);
-  $("kpi-net").className      = "val " + (net>=0?"pos":"neg");
-  $("kpi-avg").textContent    = fmtEur(months.length ? totalOut/months.length : 0);
-  $("kpi-count").textContent  = rows.length;
-  $("kpi-months").textContent = months.length;
-  $("kpis").style.display     = "";
-  $("empty-state").style.display = "none";
-
-  const allDates = [...new Set([...Object.keys(dailyIn),...Object.keys(dailyOut)])].sort();
-
-  /* ── G1 : Mensuel D3 ── */
-
-  (function renderG1() {
-
-    const sel = "#g1-monthly";
-    const container = document.querySelector(sel);
-    if (!container) return;
-    container.innerHTML = "";
-    const BAR_W = 18, GROUP_GAP = 8, BAR_GAP = 2;
-    const groupW = BAR_W * 2 + BAR_GAP + GROUP_GAP;
-    const margin = { top: 20, right: 20, bottom: 40, left: 60 };
-    const totalW = Math.max(container.clientWidth, months.length * groupW + margin.left + margin.right + 40);
-    const { h } = d3ChartSize(sel);
-    const innerW = totalW - margin.left - margin.right;
-    const innerH = h - margin.top - margin.bottom;
-    const tip = d3Tooltip();
-
-    const svg = d3.select(sel).append("svg")
-      .attr("width", totalW).attr("height", h);
-    const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
-
-    const x0 = d3.scaleBand().domain(months).range([0, innerW]).padding(0.25);
-    const allVals = months.flatMap(m => [monthlyIn[m]||0, monthlyOut[m]||0, Math.abs((monthlyIn[m]||0)-(monthlyOut[m]||0))]);
-    const y = d3.scaleLinear().domain([0, d3.max(allVals)*1.1]).range([innerH, 0]);
-
-    // Axes
-    g.append("g").attr("transform", `translate(0,${innerH})`)
-      .call(d3.axisBottom(x0).tickSize(0))
-      .selectAll("text").attr("fill","#aaa").attr("font-size",10)
-      .attr("transform","rotate(-30)").attr("text-anchor","end").attr("dy","0.5em");
-    g.select(".domain").remove();
-
-    g.append("g").call(d3.axisLeft(y).ticks(5)
-      .tickFormat(v => v >= 1000 ? (v/1000).toFixed(0)+"k€" : v+"€"))
-      .selectAll("text").attr("fill","#888").attr("font-size",10);
-    g.selectAll(".domain, .tick line").attr("stroke","#1e1e32");
-
-    // Grid
-    g.append("g").selectAll("line").data(y.ticks(5)).enter().append("line")
-      .attr("x1",0).attr("x2",innerW)
-      .attr("y1",d=>y(d)).attr("y2",d=>y(d))
-      .attr("stroke","#1e1e32").attr("stroke-width",1);
-
-    // Barres Entrées
-    g.selectAll(".bar-in").data(months).enter().append("rect")
-      .attr("class","bar-in")
-      .attr("x", m => x0(m))
-      .attr("y", m => y(monthlyIn[m]||0))
-      .attr("width", x0.bandwidth()/2 - 1)
-      .attr("height", m => innerH - y(monthlyIn[m]||0))
-      .attr("fill", C_IN).attr("rx", 3)
-      .on("mousemove", (evt, m) => tip.show(
-        `<b>${m}</b><br>Entrées : <span style="color:${C_IN}">${fmtEur(monthlyIn[m]||0)}</span>`, evt))
-      .on("mouseleave", () => tip.hide())
-      .on("click", (evt, m) => openDrawer(m, rowsByMonth[m]||[]));
-
-    // Barres Sorties
-    g.selectAll(".bar-out").data(months).enter().append("rect")
-      .attr("class","bar-out")
-      .attr("x", m => x0(m) + x0.bandwidth()/2 + 1)
-      .attr("y", m => y(monthlyOut[m]||0))
-      .attr("width", x0.bandwidth()/2 - 1)
-      .attr("height", m => innerH - y(monthlyOut[m]||0))
-      .attr("fill", C_OUT).attr("rx", 3)
-      .on("mousemove", (evt, m) => tip.show(
-        `<b>${m}</b><br>Sorties : <span style="color:${C_OUT}">${fmtEur(monthlyOut[m]||0)}</span>`, evt))
-      .on("mouseleave", () => tip.hide())
-      .on("click", (evt, m) => openDrawer(m, rowsByMonth[m]||[]));
-
-    // Ligne Net
-    const lineNet = d3.line()
-      .x(m => x0(m) + x0.bandwidth()/2)
-      .y(m => y(Math.max(0,(monthlyIn[m]||0)-(monthlyOut[m]||0))))
-      .curve(d3.curveCatmullRom);
-    g.append("path").datum(months)
-      .attr("fill","none").attr("stroke",C_NET)
-      .attr("stroke-width",2).attr("d",lineNet);
-
-    // Légende
-    const legend = [
-      { label:"Entrées", color: C_IN },
-      { label:"Sorties", color: C_OUT },
-      { label:"Net",     color: C_NET }
-    ];
-    const lg = svg.append("g").attr("transform",`translate(${margin.left},${h-6})`);
-    legend.forEach((l, i) => {
-      lg.append("rect").attr("x", i*90).attr("width",10).attr("height",10)
-        .attr("fill",l.color).attr("rx",2);
-      lg.append("text").attr("x", i*90+14).attr("y",9)
-        .attr("fill","#ccc").attr("font-size",10).text(l.label);
-    });
-
-    // Scroll si beaucoup de mois
-    container.style.overflowX = totalW > container.clientWidth ? "auto" : "";
-
-    requestAnimationFrame(() => {
-      container.scrollLeft = container.scrollWidth;
-    });
-  })();
-
-  /* ── Tableau mensuel cliquable ── */
-  const mTbody = $("tbl-monthly").querySelector("tbody");
-  mTbody.innerHTML = "";
-
-  // MODIF : on inverse pour afficher le plus récent en haut
-  const monthsReversed = [...months].reverse();
-
-  monthsReversed.forEach((m, idx) => {
-    const inp = monthlyIn[m]||0;
-    const out = monthlyOut[m]||0;
-    const n   = inp - out;
-    const tr  = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${m}</td>
-      <td class="pos">${fmtShort(inp)}</td>
-      <td class="neg">${fmtShort(out)}</td>
-      <td class="${n>=0?"pos":"neg"}">${fmtShort(n)}</td>`;
-    tr.addEventListener("click", () => {
-      document.querySelectorAll(".monthly-table tbody tr").forEach((r, ridx) => {
-        r.classList.toggle("active-month", ridx === idx);
-      });
-      openDrawer(m, rowsByMonth[m] || []);
-    });
-    mTbody.appendChild(tr);
-  });
-
-  /* ── D3 Donuts : totalité + dernier mois ── */
-  renderD3Donut(
-    Object.entries(categoryTotals).map(([cat,total])=>({cat,total})),
-    "#d3-donut",
-    "#d3-legend"
-  );
-  renderD3Donut(
-    Object.entries(catTotalsByMonth[latestMonth] || {}).map(([cat,total])=>({cat,total})),
-    "#d3-donut-month",
-    "#d3-legend-month"
-  );
-  const last6Months = months.slice(-6);
-  const catTotals6m = {};
-  last6Months.forEach(m => {
-    const block = catTotalsByMonth[m] || {};
-    Object.entries(block).forEach(([cat, total]) => {
-      catTotals6m[cat] = (catTotals6m[cat] || 0) + total;
-    });
-  });
-  renderD3Donut(
-    Object.entries(catTotals6m).map(([cat,total])=>({cat,total})),
-    "#d3-donut-6m",
-    "#d3-legend-6m"
-  );
-
-  /* ── G3 : Top 20 marchands horizontal ── */
-  // Ajoute la couleur comme sur le 6m partout
-  const descTotals = Object.entries(descSortiesMonthly)
-    .map(([desc, mData]) => {
-      const cat = getCategoryForMerchant(desc);
-      const color = catColor(cat);
-      return {
-        label: desc,
-        value: Object.values(mData).reduce((s, v) => s + v, 0),
-        color,
-        _cat: cat
-      };
-    })
-    .filter(d => d.value > 0)
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 20);
-
-  const descTotalsMonth = Object.entries(merchantOutByMonth[latestMonth] || {})
-    .map(([desc, total]) => {
-      const cat = getCategoryForMerchant(desc);
-      const color = catColor(cat);
-      return {
-        label: desc,
-        value: total,
-        color,
-        _cat: cat
-      };
-    })
-    .filter(d => d.value > 0)
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 20);
-
-  // Utile pour le top 20 sur 6 mois : sum des sorties par marchand (desc), toutes catégories confondues
-  const descTotals6mMap = Object.fromEntries(
-    Object.entries(descSortiesMonthly).map(([desc, mData]) => [
-      desc,
-      last6Months.reduce((s, m) => s + (mData[m] || 0), 0)
-    ])
-  );
-  const descTotals6m = Object.entries(descSortiesMonthly)
-    .map(([desc, mData]) => {
-      const cat = getCategoryForMerchant(desc);
-      const color = catColor(cat);
-      const value = last6Months.reduce((s, m) => s + (mData[m] || 0), 0);
-
-      return { label: desc, value, color, _cat: cat };
-    })
-    .filter(d => d.value > 0)
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 20);
-
-  // Utilise la couleur dans tous les appels
-  renderBarH("#g3-sorties", descTotals, { fmt: fmtEur });
-  renderBarH("#g3-sorties-month", descTotalsMonth, { fmt: fmtEur });
-  renderBarH("#g3-sorties-6m", descTotals6m, { fmt: fmtEur });
-
-  /* ── G3b : Cumul mensuel jour 1-31 (moyenne tous mois et 6 mois vs mois courant) ── */
-  const dayLabels = Array.from({length:31}, (_,i)=>String(i+1));
-  // On prend la totalité des mois disponibles pour la moyenne principale
-  const monthKeysForAvg = months;
-  const monthKeysFor6m = months.slice(-6);
-
-  const avgInPerDay = Array.from({length:31}, (_,i) => {
-    if (!monthKeysForAvg.length) return 0;
-    return monthKeysForAvg.reduce((s,m)=>s+dayCumulByMonth[m][i].in,0) / monthKeysForAvg.length;
-  });
-  const avgOutPerDay = Array.from({length:31}, (_,i) => {
-    if (!monthKeysForAvg.length) return 0;
-    return monthKeysForAvg.reduce((s,m)=>s+dayCumulByMonth[m][i].out,0) / monthKeysForAvg.length;
-  });
-
-  // Moyenne jour par jour sur 6 derniers mois (inchangé)
-  const avgInPerDay6m = Array.from({length:31}, (_,i) => {
-    if (!monthKeysFor6m.length) return 0;
-    return monthKeysFor6m.reduce((s,m) => s + dayCumulByMonth[m][i].in, 0) / monthKeysFor6m.length;
-  });
-  const avgOutPerDay6m = Array.from({length:31}, (_,i) => {
-    if (!monthKeysFor6m.length) return 0;
-    return monthKeysFor6m.reduce((s,m) => s + dayCumulByMonth[m][i].out, 0) / monthKeysFor6m.length;
-  });
-
-  const avgCumIn = [], avgCumOut = [], curCumIn = [], curCumOut = [];
-  const avgCumIn6m = [], avgCumOut6m = [];
-  let aIn=0, aOut=0, cIn=0, cOut=0;
-  let a6In=0, a6Out=0;
-  for (let i=0; i<31; i++) {
-    aIn += avgInPerDay[i]; aOut += avgOutPerDay[i];
-    a6In += avgInPerDay6m[i]; a6Out += avgOutPerDay6m[i];
-    const cur = dayCumulByMonth[latestMonth]?.[i] || {in:0, out:0};
-    cIn += cur.in; cOut += cur.out;
-    avgCumIn.push(aIn);   avgCumOut.push(aOut);
-    avgCumIn6m.push(a6In); avgCumOut6m.push(a6Out);
-    curCumIn.push(cIn);   curCumOut.push(cOut);
-  }
-  /* ── G4 : Cumul mensuel jour 1-31 D3 ── */
-
-  (function renderG4() {
-    const sel = "#g4-cumul-monthday";
-    const container = document.querySelector(sel);
-    if (!container) return;
-    container.innerHTML = "";
-
-    const margin = { top: 20, right: 20, bottom: 30, left: 60 };
-    const { h } = d3ChartSize(sel);
-    const tip = d3Tooltip();
-
-    requestAnimationFrame(() => {
-      const w = container.getBoundingClientRect().width || 800;
-      const innerW = w - margin.left - margin.right;
-      const innerH = h - margin.top - margin.bottom;
-
-      const svg = d3.select(sel).append("svg")
-        .attr("width", "100%")
-        .attr("viewBox", `0 0 ${w} ${h}`)
-        .attr("preserveAspectRatio", "xMidYMid meet");
-      const g = svg.append("g").attr("transform",`translate(${margin.left},${margin.top})`);
-
-      const x = d3.scaleLinear().domain([1,31]).range([0,innerW]);
-
-      const allVals = [...avgCumOut,...avgCumOut6m,...curCumOut];
-      const y = d3.scaleLinear().domain([0,d3.max(allVals)*1.1||1]).range([innerH,0]);
-
-      g.append("g").attr("transform",`translate(0,${innerH})`)
-        .call(d3.axisBottom(x).ticks(10).tickFormat(d=>"J"+d))
-        .selectAll("text").attr("fill","#888").attr("font-size",9);
-
-      g.append("g").call(d3.axisLeft(y).ticks(5)
-        .tickFormat(v=>v>=1000?(v/1000).toFixed(0)+"k€":v+"€"))
-        .selectAll("text").attr("fill","#888").attr("font-size",9);
-
-      g.selectAll(".domain, .tick line").attr("stroke","#1e1e32");
-
-      g.append("g").selectAll("line").data(y.ticks(5)).enter().append("line")
-        .attr("x1",0).attr("x2",innerW).attr("y1",d=>y(d)).attr("y2",d=>y(d))
-        .attr("stroke","#1e1e32");
-
-      const mkLine = (data, color, dash, width) => {
-        const line = d3.line().x((_,i)=>x(i+1)).y(d=>y(d)).curve(d3.curveCatmullRom);
-        g.append("path").datum(data)
-          .attr("fill","none").attr("stroke",color)
-          .attr("stroke-width",width).attr("stroke-dasharray",dash||null)
-          .attr("d",line);
-      };
-
-      mkLine(avgCumOut,   "rgba(239,68,68,0.9)",  "8,2", 2.2);
-      mkLine(avgCumOut6m, "rgba(250,137,34,0.82)","2,3", 1.7);
-      mkLine(curCumOut,   C_OUT,                   null,  2.5);
-
-      const legs = [
-        { label:"Sorties (tous mois)", color:"rgba(239,68,68,0.9)",  dash:"8,2" },
-        { label:"Sorties (6 mois)",    color:"rgba(250,137,34,0.82)",dash:"2,3" },
-        { label:`Sorties (${latestMonth||"courant"})`, color:C_OUT,  dash:null  },
-      ];
-      const lg = svg.append("g").attr("transform",`translate(${margin.left},10)`);
-      legs.forEach((l,i) => {
-        lg.append("line").attr("x1",i*140).attr("x2",i*140+18).attr("y1",4).attr("y2",4)
-          .attr("stroke",l.color).attr("stroke-width",2)
-          .attr("stroke-dasharray",l.dash||null);
-        lg.append("text").attr("x",i*140+22).attr("y",8)
-          .attr("fill","#ccc").attr("font-size",9).text(l.label);
-      });
-
-      const vline = g.append("line").attr("y1",0).attr("y2",innerH)
-        .attr("stroke","#555").attr("stroke-width",1).attr("opacity",0);
-
-      svg.on("mousemove", (evt) => {
-        const [mx] = d3.pointer(evt, g.node());
-        const day = Math.round(x.invert(mx));
-        if (day < 1 || day > 31) return;
-        const idx = day - 1;
-        vline.attr("x1",x(day)).attr("x2",x(day)).attr("opacity",1);
-        tip.show(`<b>Jour ${day}</b><br>
-          Sorties moy. : ${fmtEur(avgCumOut[idx])}<br>
-          Sorties 6m : ${fmtEur(avgCumOut6m[idx])}<br>
-          Sorties ${latestMonth} : ${fmtEur(curCumOut[idx])}`, evt);
-      }).on("mouseleave",()=>{ vline.attr("opacity",0); tip.hide(); });
-    }); // fin requestAnimationFrame
-
-  })();
-
-  /* ── Cumul + écart ── */
-  let cumIn=0, cumOut=0;
-  const cumulIn  = allDates.map(d => { cumIn  += dailyIn[d]||0;  return cumIn; });
-  const cumulOut = allDates.map(d => { cumOut += dailyOut[d]||0; return cumOut; });
-  const ecart    = cumulIn.map((v,i) => v - cumulOut[i]);
-
-  /* ── G5 : Cumul global D3 ── */
-
-  (function renderG5() {
-    const sel = "#g5-cumul";
-    const container = document.querySelector(sel);
-    if (!container) return;
-    container.innerHTML = "";
-
-    const margin = { top: 20, right: 20, bottom: 50, left: 65 };
-    const { h } = d3ChartSize(sel);
-    
-    // === Détermination de la largeur comme dans renderG4 ===
-    // On prend la largeur du container, sinon fallback à 800 (comme G4)
-    const w = container.getBoundingClientRect().width || 800;
-    const innerW = w - margin.left - margin.right;
-    const innerH = h - margin.top - margin.bottom;
-
-    const tip = d3Tooltip();
-
-    // SVG responsive comme G4
-    const svg = d3.select(sel).append("svg")
-      .attr("width", "100%")
-      .attr("viewBox", `0 0 ${w} ${h}`)
-      .attr("preserveAspectRatio", "xMidYMid meet");
-    const g = svg.append("g").attr("transform",`translate(${margin.left},${margin.top})`);
-
-    const x = d3.scalePoint().domain(allDates).range([0,innerW]);
-
-    const y = d3.scaleLinear()
-      .domain([0, d3.max([...cumulIn,...cumulOut])*1.05||1])
-      .range([innerH,0]);
-
-    // Axes
-    const tickEvery = Math.ceil(allDates.length / 8);
-
-    g.append("g").attr("transform",`translate(0,${innerH})`)
-      .call(d3.axisBottom(x).tickValues(allDates.filter((_,i)=>i%tickEvery===0)).tickSize(0))
-      .selectAll("text").attr("fill","#888").attr("font-size",9)
-      .attr("transform","rotate(-30)").attr("text-anchor","end");
-    g.append("g").call(d3.axisLeft(y).ticks(5)
-      .tickFormat(v=>v>=1000?(v/1000).toFixed(0)+"k€":v+"€"))
-      .selectAll("text").attr("fill","#888").attr("font-size",9);
-
-    g.selectAll(".domain, .tick line").attr("stroke","#1e1e32");
-
-    // Grid
-    g.append("g").selectAll("line").data(y.ticks(5)).enter().append("line")
-      .attr("x1",0).attr("x2",innerW).attr("y1",d=>y(d)).attr("y2",d=>y(d))
-      .attr("stroke","#1e1e32");
-
-    const area = (data, color) => d3.area()
-      .x((_,i)=>x(allDates[i])).y0(innerH).y1((_,i)=>y(data[i]))
-      .curve(d3.curveCatmullRom);
-    const line = (data) => d3.line()
-      .x((_,i)=>x(allDates[i])).y((_,i)=>y(data[i]))
-      .curve(d3.curveCatmullRom);
-
-    // Areas
-    g.append("path").datum(cumulIn)
-      .attr("fill","rgba(74,222,128,0.05)").attr("d",area(cumulIn,C_IN));
-    g.append("path").datum(cumulOut)
-      .attr("fill","rgba(248,113,113,0.05)").attr("d",area(cumulOut,C_OUT));
-    g.append("path").datum(ecart)
-      .attr("fill","rgba(251,191,36,0.07)").attr("d",area(ecart,C_ECT));
-
-    // Lines
-    [[cumulIn,C_IN,2],[cumulOut,C_OUT,2],[ecart,C_ECT,1.5]].forEach(([d,c,bw])=>{
-      g.append("path").datum(d).attr("fill","none")
-        .attr("stroke",c).attr("stroke-width",bw).attr("d",line(d));
-    });
-
-    // Légende
-    const legs = [
-      { label:"Entrées cumulées", color:C_IN },
-      { label:"Sorties cumulées", color:C_OUT },
-      { label:"Écart",            color:C_ECT }
-    ];
-    const lg = svg.append("g").attr("transform",`translate(${margin.left},8)`);
-    legs.forEach((l,i)=>{
-      lg.append("rect").attr("x",i*130).attr("width",10).attr("height",10)
-        .attr("fill",l.color).attr("rx",2);
-      lg.append("text").attr("x",i*130+14).attr("y",9)
-        .attr("fill","#ccc").attr("font-size",10).text(l.label);
-    });
-
-    // Tooltip
-    const vline = g.append("line").attr("y1",0).attr("y2",innerH)
-      .attr("stroke","#555").attr("opacity",0);
-    svg.on("mousemove",(evt)=>{
-      const [mx] = d3.pointer(evt,g.node());
-      const idx = Math.round(x.range()[1] === 0 ? 0 :
-        (mx / innerW) * (allDates.length-1));
-      const i = Math.max(0,Math.min(idx,allDates.length-1));
-      if (!allDates[i]) return;
-      vline.attr("x1",x(allDates[i])).attr("x2",x(allDates[i])).attr("opacity",1);
-      tip.show(`<b>${allDates[i]}</b><br>
-        Entrées : ${fmtEur(cumulIn[i])}<br>
-        Sorties : ${fmtEur(cumulOut[i])}<br>
-        Écart : <span style="color:${C_ECT}">${fmtEur(ecart[i])}</span>`, evt);
-    }).on("mouseleave",()=>{ vline.attr("opacity",0); tip.hide(); });
-
-    container.style.overflowX = w > container.clientWidth ? "auto" : "";
-
-  })();
-
-  /* Affichage */
-  $("charts-wrap").style.display         = "";
-  $("recurrence-section").style.display  = "";
-
-  /* ── Récurrence ── */
-  renderRecurrenceTable(merchantMap);
-}
-
-/* ═══════════════════════════════════════════
-   Chargement initial Releve.csv + import PDF
-═══════════════════════════════════════════ */
-function showPinOverlay(mode) {
-  const ov = $("pin-overlay");
-  ov.classList.add("is-open");
-  ov.setAttribute("aria-hidden", "false");
-  $("pin-checking").style.display = mode === "checking" ? "block" : "none";
-  $("pin-form-wrap").style.display = mode === "form" ? "block" : "none";
-  $("pin-error").textContent = "";
-  if (mode === "form") setTimeout(() => $("pin-user-input").focus(), 50);
-}
-
-function hidePinOverlay() {
-  const ov = $("pin-overlay");
-  ov.classList.remove("is-open");
-  ov.setAttribute("aria-hidden", "true");
-}
-
-async function boot() {
+async function trVerify(code, full) {
+  const sid = TR.sid; if (!sid) return;
+  clearInterval(TR.timer); const el = $("tr-left"); if (el) el.textContent = "";
+  trMsg("info", "Connexion confirmée. Récupération des opérations… (jusqu'à 2 minutes)");
   try {
-    const r = await apiFetch("/api/auth/status");
-    const j = await r.json().catch(() => ({}));
-    if (j.authenticated) {
-      await loadReleveFromServer();
-      return;
-    }
-    showPinOverlay("form");
-    if (j.configured === false) {
-      $("pin-error").textContent = "Aucun compte configuré : lance scripts/set_password.py sur le serveur.";
-    }
-  } catch (e) {
-    showPinOverlay("checking");
-    $("pin-form-wrap").style.display = "none";
-    $("pin-checking").style.display = "block";
-    $("pin-checking").textContent = `Impossible de joindre le serveur : ${e.message}`;
-  }
+    const d = await api("/api/tr/sync/verify", { json: { session_id: sid, code, full } });
+    trStop();
+    await loadData();
+    const nDiv = diversCount();
+    openSheet("Trade Republic", `
+      <div class="msg ok" style="display:flex;flex-direction:column;gap:4px"><b style="font-size:17px">Synchro terminée</b>
+        <span>${d.added} nouvelle${d.added > 1 ? "s" : ""} opération${d.added > 1 ? "s" : ""} · ${d.skipped} déjà connue${d.skipped > 1 ? "s" : ""}</span>
+        ${d.cash_amount ? `<span>Solde TR : ${esc(Number(d.cash_amount).toLocaleString("fr-BE", { maximumFractionDigits: 2 }))} ${d.cash_currency === "EUR" ? "€" : esc(d.cash_currency)}</span>` : ""}</div>
+      ${nDiv ? `<button class="banner" data-go="todo"><span style="flex:1"><b>${nDiv}</b> à classer</span><b>Classer</b></button>` : ""}
+      <button class="btn primary block" data-closesheet>Terminé</button>`);
+  } catch (err) { trStop(); trMsg("err", "❌ " + err.message); }
+}
+
+async function dedupe() {
+  if (!confirm("Supprimer les opérations en double ? (une sauvegarde de la base est faite à chaque déploiement)")) return;
+  try { const d = await api("/api/maintenance/dedupe", { method: "POST" }); toast(d.message); await loadData(); }
+  catch (e) { toast("❌ " + e.message); }
 }
 
 async function logout() {
-  try {
-    await apiFetch("/api/auth/logout", { method: "POST" });
-  } catch (_) {
-    // Même en cas d'erreur réseau, on force l'UI en mode non authentifié.
-  }
-  $("pin-input").value = "";
-  $("pin-user-input").value = "";
-  showPinOverlay("form");
-  $("upload-status").textContent = "Session fermée.";
+  try { await api("/api/auth/logout", { method: "POST" }); } catch (e) { /* déjà déconnecté */ }
+  closeSheet(); showLogin();
 }
 
-function renderTrBalance(amount, currency, updatedAt) {
-  const el = $("kpi-tr-cash");
+// ═══════════════════════════════════════════════════════════════════════════
+//  Événements (délégation)
+// ═══════════════════════════════════════════════════════════════════════════
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-go],[data-action],[data-month],[data-cat],[data-tx],[data-quickcat],[data-status],[data-period],[data-ref],[data-todotab],[data-unfix],[data-closesheet],[data-sheetback],#tx-excl,#tx-more,#scrim");
   if (!el) return;
-  if (amount === null || amount === undefined) {
-    el.textContent = "—";
-    el.title = "Aucune synchronisation Trade Republic effectuée pour l'instant.";
+  const ds = el.dataset;
+  if (el.id === "scrim" || ds.closesheet !== undefined) return closeSheet();
+  if (ds.sheetback !== undefined) { const b = $("sheet")._back; if (b) b(); return; }
+  if (ds.go) { closeSheet(); return go(ds.go); }
+  if (ds.action) {
+    const a = ds.action;
+    if (a === "add") return addSheet();
+    if (a === "sync") return syncSheet();
+    if (a === "pdf") return pdfSheet();
+    if (a === "manual") return manualSheet();
+    if (a === "dedupe") { closeSheet(); return dedupe(); }
+    if (a === "logout") return logout();
+  }
+  if (ds.quickcat) { closeSheet(); return setCategory(ds.merchant, ds.quickcat); }
+  if (ds.status) {
+    const id = +ds.id, st = ds.status;
+    api("/api/transaction/status", { json: { id, status: st } })
+      .then(() => { const t = S.tx.find((x) => x.id === id); if (t) t.status = st; computeFixed(); renderAll(); txSheet(id); toast("✓ Enregistré"); })
+      .catch((err) => toast("❌ " + err.message));
     return;
   }
-  const val = parseFloat(amount);
-  el.textContent = Number.isFinite(val) ? fmtEur(val) : "—";
-  el.title = updatedAt
-    ? `Récupéré directement depuis Trade Republic le ${new Date(updatedAt).toLocaleString()} (${currency})`
-    : `Récupéré directement depuis Trade Republic (${currency})`;
-}
-
-async function refreshTrBalance() {
-  try {
-    const r = await apiFetch("/api/tr/balance");
-    if (!r.ok) return;
-    const d = await r.json().catch(() => ({}));
-    if (d.known) {
-      renderTrBalance(d.amount, d.currency, d.updated_at);
-    } else {
-      renderTrBalance(null);
-    }
-  } catch (_) {
-    // Non bloquant : le reste de la page fonctionne sans ce KPI.
+  if (ds.tx) return txSheet(+ds.tx);
+  if (ds.month !== undefined || ds.cat !== undefined) {
+    S.f.dir = "out";
+    return go("tx", { month: ds.month || "", cat: ds.cat || "" });
   }
-}
-
-async function loadReleveFromServer() {
-  $("upload-status").textContent = "⏳ Chargement de Releve.csv…";
-  try {
-    await loadCategories();
-    refreshTrBalance();
-    const resp = await apiFetch("/api/load_releve");
-    if (resp.status === 404) {
-      $("upload-status").textContent = "Aucun Releve.csv — importez un relevé PDF pour créer le fichier.";
-      $("empty-msg").textContent =
-        "Aucun Releve.csv sur le serveur. Utilisez « Ajouter relevé PDF » pour extraire des transactions.";
-      $("empty-state").style.display = "flex";
-      $("kpis").style.display = "none";
-      $("charts-wrap").style.display = "none";
-      $("recurrence-section").style.display = "none";
-      return;
-    }
-    if (resp.status === 401) {
-      const err = await resp.json().catch(() => ({}));
-      if (err.auth_required) {
-        showPinOverlay("form");
-        $("upload-status").textContent = "Code d’accès requis.";
-      }
-      return;
-    }
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ error: resp.statusText }));
-      $("upload-status").textContent = `❌ ${err.error}`;
-      $("empty-msg").textContent = err.error || "Erreur serveur";
-      $("empty-state").style.display = "flex";
-      return;
-    }
-    const text = await resp.text();
-    const rows = parseCSV(text);
-    $("upload-status").textContent = `✅ ${rows.length} transaction(s) — Releve.csv`;
-    await render(rows);
-  } catch (e) {
-    $("upload-status").textContent = `❌ ${e.message}`;
-    $("empty-msg").textContent = e.message;
-    $("empty-state").style.display = "flex";
-  }
-}
-
-function openUploadModal() {
-  $("upload-modal").classList.add("is-open");
-  $("upload-modal").setAttribute("aria-hidden", "false");
-}
-
-function closeUploadModal() {
-  $("upload-modal").classList.remove("is-open");
-  $("upload-modal").setAttribute("aria-hidden", "true");
-}
-
-$("btn-upload-pdf").addEventListener("click", openUploadModal);
-$("btn-pick-pdf").addEventListener("click", () => $("pdf-releve-input").click());
-$("upload-modal-close").addEventListener("click", closeUploadModal);
-$("upload-modal").addEventListener("click", (e) => {
-  if (e.target.id === "upload-modal") closeUploadModal();
+  if (ds.period) { S.ana.period = ds.period; S.ana.ref = ds.period === "m" ? "avg" : "prev"; return renderAna(); }
+  if (ds.ref) { S.ana.ref = ds.ref; return renderAna(); }
+  if (ds.todotab) { S.todoTab = ds.todotab; return renderTodo(); }
+  if (ds.unfix) return setFixed(ds.unfix, false);
+  if (el.id === "tx-excl") { S.f.excl = !S.f.excl; return renderTx(); }
+  if (el.id === "tx-more") { S.f.limit += 200; return renderTxList(); }
 });
 
-$("pdf-releve-input").addEventListener("change", async (e) => {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = "";
-  closeUploadModal();
-  if (!file) return;
-  if (!file.name.toLowerCase().endsWith(".pdf")) {
-    $("upload-status").textContent = "❌ Choisissez un fichier PDF.";
-    return;
-  }
-  const btn = $("btn-upload-pdf");
-  btn.disabled = true;
-  $("upload-status").textContent = `⏳ Analyse de ${file.name}…`;
-  try {
-    const fd = new FormData();
-    fd.append("pdf", file, file.name);
-    const resp = await apiFetch("/api/releve/pdf", { method: "POST", body: fd });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.status === 401 && data.auth_required) {
-      showPinOverlay("form");
-      throw new Error("Session expirée — saisissez le code.");
-    }
-    if (!resp.ok) throw new Error(data.error || resp.statusText);
-    $("upload-status").textContent = data.message || "✅ Import terminé.";
-    await loadReleveFromServer();
-  } catch (err) {
-    $("upload-status").textContent = `❌ ${err.message}`;
-  } finally {
-    btn.disabled = false;
+document.addEventListener("input", (e) => {
+  if (e.target.id === "tx-q") { S.f.q = e.target.value; S.f.limit = 200; renderTxList(); }
+  if (e.target.id === "rec-q") {
+    S.recQ = e.target.value; const pos = e.target.selectionStart;
+    renderTodo(); const i = $("rec-q"); i.focus(); i.setSelectionRange(pos, pos);
   }
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Refresh Trade Republic — flow 2 étapes (initiate → code mobile → verify)
-// ─────────────────────────────────────────────────────────────────────────────
-// Aucun credential stocké côté client.
-// Le session_id ne vit que pendant l'ouverture de la modal (entre étape 1 et 2).
-// ─────────────────────────────────────────────────────────────────────────────
-
-let _trSyncState = {
-  sessionId: null,
-  countdownTimer: null,
-  forceFull: false,
-};
-
-function trSyncResetState() {
-  if (_trSyncState.countdownTimer) {
-    clearInterval(_trSyncState.countdownTimer);
-  }
-  _trSyncState = { sessionId: null, countdownTimer: null, forceFull: false };
-}
-
-function trSyncShowStep(n) {
-  $("tr-sync-step-1").style.display = n === 1 ? "" : "none";
-  $("tr-sync-step-2").style.display = n === 2 ? "" : "none";
-}
-
-function trSyncSetStatus(msg, kind) {
-  const s = $("tr-sync-status");
-  s.textContent = msg || "";
-  s.className = kind || "";
-}
-
-function trSyncStartCountdown(seconds) {
-  const elt = $("tr-sync-countdown");
-  let remaining = seconds;
-  const render = () => {
-    const m = Math.floor(remaining / 60);
-    const s = remaining % 60;
-    elt.textContent = m > 0 ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
-  };
-  render();
-  if (_trSyncState.countdownTimer) clearInterval(_trSyncState.countdownTimer);
-  _trSyncState.countdownTimer = setInterval(() => {
-    remaining -= 1;
-    if (remaining <= 0) {
-      clearInterval(_trSyncState.countdownTimer);
-      elt.textContent = "expiré";
-      _trSyncState.sessionId = null;   // arrête l'attente de confirmation
-      trSyncSetStatus("⏱ Demande expirée. Annule et recommence.", "err");
-    } else {
-      render();
-    }
-  }, 1000);
-}
-
-function openTrSyncModal() {
-  const m = $("tr-sync-modal");
-  m.classList.add("is-open");
-  m.setAttribute("aria-hidden", "false");
-  // Reset complet
-  trSyncResetState();
-  $("tr-sync-phone").value = "";
-  $("tr-sync-pin").value = "";
-  $("tr-sync-code").value = "";
-  trSyncSetStatus("", "");
-  trSyncShowStep(1);
-  setTimeout(() => $("tr-sync-phone").focus(), 50);
-}
-
-function closeTrSyncModal() {
-  const m = $("tr-sync-modal");
-  m.classList.remove("is-open");
-  m.setAttribute("aria-hidden", "true");
-  // Vidage immédiat de tous les champs
-  $("tr-sync-phone").value = "";
-  $("tr-sync-pin").value = "";
-  $("tr-sync-code").value = "";
-  trSyncResetState();
-}
-
-$("btn-tr-sync").addEventListener("click", openTrSyncModal);
-$("tr-sync-cancel-1").addEventListener("click", closeTrSyncModal);
-$("tr-sync-cancel-2").addEventListener("click", closeTrSyncModal);
-$("tr-sync-modal").addEventListener("click", (e) => {
-  if (e.target.id === "tr-sync-modal") closeTrSyncModal();
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.id === "tx-month") { S.f.month = t.value; S.f.limit = 200; renderTxList(); }
+  if (t.id === "tx-cat") { S.f.cat = t.value; S.f.limit = 200; renderTxList(); }
+  if (t.id === "tx-dir") { S.f.dir = t.value; S.f.limit = 200; renderTxList(); }
+  if (t.dataset.setcat !== undefined && t.value) { closeSheet(); setCategory(t.dataset.setcat, t.value); }
 });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheet").classList.contains("hidden")) closeSheet(); });
 
-// ─── ÉTAPE 1 : phone + PIN → /api/tr/sync/init ─────────────────────────────
-$("tr-sync-form-1").addEventListener("submit", async (e) => {
+// ═══════════════════════════════════════════════════════════════════════════
+//  Connexion / démarrage
+// ═══════════════════════════════════════════════════════════════════════════
+function showLogin() {
+  $("app").classList.add("hidden"); $("login").classList.remove("hidden");
+  setTimeout(() => $("login-user").focus(), 50);
+}
+async function showApp() {
+  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+  try { await loadData(); } catch (e) { toast("❌ " + e.message, 6000); }
+}
+
+$("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const phone = $("tr-sync-phone").value.trim();
-  const pin = $("tr-sync-pin").value.trim();
-  const submit = $("tr-sync-submit-1");
-
-  if (!/^\+\d{9,15}$/.test(phone)) {
-    trSyncSetStatus("❌ Téléphone invalide (format +33612345678)", "err");
-    return;
-  }
-  if (!/^\d{4}$/.test(pin)) {
-    trSyncSetStatus("❌ PIN invalide (4 chiffres)", "err");
-    return;
-  }
-
-  submit.disabled = true;
-  trSyncSetStatus("⏳ Demande de validation à Trade Republic…", "");
-
-  // Build payload, clear input fields immediately
-  _trSyncState.forceFull = $("tr-sync-full").checked;
-  const payload = JSON.stringify({ phone, pin, full: _trSyncState.forceFull });
-  $("tr-sync-phone").value = "";
-  $("tr-sync-pin").value = "";
-
+  const msg = $("login-msg"), btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true; msg.classList.add("hidden");
   try {
-    const r = await apiFetch("/api/tr/sync/init", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: payload,
-    });
-    const d = await r.json().catch(() => ({}));
-
-    if (r.status === 401 && d.auth_required) {
-      closeTrSyncModal();
-      showPinOverlay("form");
-      return;
-    }
-    if (!r.ok) {
-      trSyncSetStatus(`❌ ${d.error || r.statusText}`, "err");
-      return;
-    }
-    // Succès : on stocke le session_id en RAM JS (juste pour la durée de la modal)
-    _trSyncState.sessionId = d.session_id;
-    _trSyncState.needsCode = !!d.needs_code;
-    // Hint sur le mode (full vs incremental)
-    const hint = $("tr-sync-mode-hint");
-    if (d.sync_mode === "incrementale" && d.last_event_iso) {
-      const lastDate = new Date(d.last_event_iso).toLocaleDateString();
-      hint.textContent = `Mode : sync incrémentale (dernière sync : ${lastDate}). Devrait être rapide.`;
-    } else {
-      hint.textContent = "Mode : sync complète (première fois). Ça peut prendre 30-60 secondes.";
-    }
-    trSyncShowStep(2);
-    trSyncStartCountdown(d.countdown_seconds || 120);
-    $("tr-sync-code-wrap").style.display = _trSyncState.needsCode ? "" : "none";
-    $("tr-sync-submit-2").style.display = _trSyncState.needsCode ? "" : "none";
-    if (_trSyncState.needsCode) {
-      $("tr-sync-step2-msg").innerHTML =
-        "Saisis le code de ton <strong>application d'authentification</strong>.";
-      trSyncSetStatus("🔐 Code d'authentification demandé", "ok");
-      setTimeout(() => $("tr-sync-code").focus(), 50);
-    } else {
-      $("tr-sync-step2-msg").innerHTML =
-        "Ouvre ton <strong>app Trade Republic</strong> et confirme la connexion.";
-      trSyncSetStatus("📱 En attente de ta confirmation dans l'app Trade Republic…", "ok");
-      trSyncWaitConfirmation();
-    }
-  } catch (err) {
-    trSyncSetStatus(`❌ ${err.message}`, "err");
-  } finally {
-    submit.disabled = false;
-  }
+    await api("/api/auth/login", { json: { username: $("login-user").value.trim(), password: $("login-pass").value, website: $("login-website").value } });
+    $("login-pass").value = "";
+    await showApp();
+  } catch (err) { msg.textContent = err.message; msg.classList.remove("hidden"); }
+  btn.disabled = false;
 });
 
-// ─── ÉTAPE 2a : confirmation dans l'app TR → /api/tr/sync/status (en boucle) ─
-async function trSyncWaitConfirmation() {
-  const sid = _trSyncState.sessionId;
-  let misses = 0;
-  while (_trSyncState.sessionId === sid) {
-    await new Promise(res => setTimeout(res, 2000));
-    if (_trSyncState.sessionId !== sid) return;        // modale fermée / relancée
-    try {
-      const r = await apiFetch("/api/tr/sync/status", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sid }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { trSyncSetStatus(`❌ ${d.error || r.statusText}`, "err"); return; }
-      if (d.status === "CONFIRMED" || d.status === "COMPLETED") { await trSyncVerify(""); return; }
-      if (d.status === "PENDING") { misses = 0; continue; }
-      if (d.status && d.status !== "PENDING") {
-        trSyncSetStatus(`❌ Connexion refusée ou expirée (${d.status}). Annule et recommence.`, "err");
-        return;
-      }
-      if (++misses >= 5) { trSyncSetStatus("❌ Trade Republic ne répond plus. Annule et recommence.", "err"); return; }
-    } catch (err) {
-      if (++misses >= 5) { trSyncSetStatus(`❌ ${err.message}`, "err"); return; }
-    }
-  }
-}
-
-// ─── ÉTAPE 2b : code d'appli d'authentification (si le compte en a une) ──────
-$("tr-sync-form-2").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const code = $("tr-sync-code").value.trim();
-  if (!/^\d{4,8}$/.test(code)) {
-    trSyncSetStatus("❌ Code invalide (4-8 chiffres)", "err");
-    return;
-  }
-  $("tr-sync-code").value = "";
-  await trSyncVerify(code);
-});
-
-// ─── Synchronisation → /api/tr/sync/verify ──────────────────────────────────
-async function trSyncVerify(code) {
-  const submit = $("tr-sync-submit-2");
-  if (!_trSyncState.sessionId) {
-    trSyncSetStatus("❌ Session perdue. Annule et recommence.", "err");
-    return;
-  }
-  submit.disabled = true;
-  trSyncSetStatus("⏳ Synchronisation en cours… (peut prendre 30s)", "");
-
-  const payload = JSON.stringify({
-    session_id: _trSyncState.sessionId,
-    code,
-    full: _trSyncState.forceFull,
-  });
-  _trSyncState.sessionId = null;   // la session TR est détruite côté serveur après cet appel
-  if (_trSyncState.countdownTimer) clearInterval(_trSyncState.countdownTimer);
-
+(async () => {
   try {
-    const r = await apiFetch("/api/tr/sync/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: payload,
-    });
-    const d = await r.json().catch(() => ({}));
-
-    if (r.status === 401 && d.auth_required) {
-      closeTrSyncModal();
-      showPinOverlay("form");
-      return;
-    }
-    if (r.status === 410) {
-      trSyncSetStatus("❌ Session expirée. Annule et recommence.", "err");
-      return;
-    }
-    if (!r.ok) {
-      trSyncSetStatus(`❌ ${d.error || r.statusText}`, "err");
-      return;
-    }
-    const modeTag = d.sync_mode === "incrementale" ? "⚡" : "📥";
-    trSyncSetStatus(
-      `${modeTag} +${d.added} transaction(s), ${d.skipped} doublon(s) — total ${d.total}`,
-      "ok",
-    );
-    if (d.cash_amount) {
-      renderTrBalance(d.cash_amount, d.cash_currency, new Date().toISOString());
-    }
-    await loadReleveFromServer();
-    setTimeout(closeTrSyncModal, 2500);
-  } catch (err) {
-    trSyncSetStatus(`❌ ${err.message}`, "err");
-  } finally {
-    submit.disabled = false;
-  }
-}
-
-// Vrai <form> + autocomplete username/current-password : Chrome propose d'enregistrer
-// l'identifiant et le mot de passe (gestionnaire de mots de passe Google).
-$("pin-form-wrap").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const btn = $("pin-submit");
-  btn.disabled = true;
-  $("pin-error").textContent = "";
-  try {
-    const r = await apiFetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: $("pin-user-input").value,
-        password: $("pin-input").value,
-        website: $("login-website").value
-      })
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      $("pin-error").textContent = d.error || "Refusé";
-      return;
-    }
-    hidePinOverlay();
-    $("pin-input").value = "";
-    await loadReleveFromServer();
-  } catch (e) {
-    $("pin-error").textContent = e.message;
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-document.addEventListener("DOMContentLoaded", () => {
-  const mini = $("monthly-mini-card");
-  if (mini) {
-    mini.addEventListener("click", (e) => {
-      const isRowClick = !!e.target.closest("tbody tr");
-      if (isRowClick) return;
-      mini.classList.toggle("expanded");
-    });
-  }
-  $("btn-logout").addEventListener("click", logout);
-  boot();
-});
-
-/* ═══════════════════════════════════════════
-   GESTION DES TRANSACTIONS ANNULEES / INTERNES
-═══════════════════════════════════════════ */
-
-$("chk-include-excluded").addEventListener("change", (e) => {
-  _includeExcluded = e.target.checked;
-  render(_allRows);
-  if (_drawerState) openDrawer(_drawerState.monthLabel, _drawerState.rows);
-});
-
-async function updateTransactionStatus(row, newStatus) {
-  try {
-    const resp = await apiFetch("/api/transaction/status", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: row.ID || "",
-        tr_id: row.TR_ID || "",
-        date: row.DATE || "",
-        type: row.TYPE || "",
-        money_in: row["MONEY IN"] || "",
-        money_out: row["MONEY OUT"] || "",
-        description: row.DESCRIPTION || "",
-        status: newStatus,
-      }),
-    });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      alert(`Impossible de changer le statut : ${err.error || resp.statusText}`);
-      return;
-    }
-    row.STATUS = newStatus;
-    await render(_allRows);
-    if (_drawerState) openDrawer(_drawerState.monthLabel, _drawerState.rows);
-  } catch (e) {
-    alert(`Erreur réseau : ${e.message}`);
-  }
-}
-
-/* ═══════════════════════════════════════════
-   TRANSACTION MANUELLE
-═══════════════════════════════════════════ */
-
-async function openManualTxModal() {
-  const sel = $("manual-tx-category");
-  if (!sel.dataset.filled) {
-    const cats = await ensureCategories();
-    sel.innerHTML = "";
-    const preferred = "🔄 Virement interne / Non-dépense";
-    const ordered = [preferred, ...cats.filter(c => c !== preferred)];
-    ordered.forEach(c => {
-      const opt = document.createElement("option");
-      opt.value = c;
-      opt.textContent = c;
-      sel.appendChild(opt);
-    });
-    sel.dataset.filled = "1";
-  }
-  $("manual-tx-error").textContent = "";
-  $("manual-tx-date").value = new Date().toISOString().slice(0, 10);
-  $("manual-tx-modal").classList.add("is-open");
-  $("manual-tx-modal").setAttribute("aria-hidden", "false");
-}
-
-function closeManualTxModal() {
-  $("manual-tx-modal").classList.remove("is-open");
-  $("manual-tx-modal").setAttribute("aria-hidden", "true");
-}
-
-$("btn-add-manual").addEventListener("click", openManualTxModal);
-$("manual-tx-close").addEventListener("click", closeManualTxModal);
-$("manual-tx-modal").addEventListener("click", (e) => {
-  if (e.target.id === "manual-tx-modal") closeManualTxModal();
-});
-
-$("manual-tx-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const errEl = $("manual-tx-error");
-  errEl.textContent = "";
-
-  const date = $("manual-tx-date").value;
-  const direction = $("manual-tx-direction").value;
-  const amount = parseFloat($("manual-tx-amount").value);
-  const description = $("manual-tx-desc").value.trim();
-  const category = $("manual-tx-category").value;
-  const isReal = $("manual-tx-real").checked;
-  const status = isReal ? "" : STATUS_INTERNAL;
-
-  if (!date || !direction || !amount || amount <= 0 || !description || !category) {
-    errEl.textContent = "Merci de remplir tous les champs (montant > 0).";
-    return;
-  }
-
-  try {
-    const resp = await apiFetch("/api/transaction/manual", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date, direction, amount, description, category, status }),
-    });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      errEl.textContent = err.error || "Erreur serveur.";
-      return;
-    }
-    $("manual-tx-form").reset();
-    closeManualTxModal();
-    await loadReleveFromServer();
-  } catch (e2) {
-    errEl.textContent = `Erreur réseau : ${e2.message}`;
-  }
-});
+    const s = await api("/api/auth/status");
+    if (s.authenticated) await showApp(); else showLogin();
+  } catch (e) { showLogin(); }
+})();
 </script>
 </body>
 </html>

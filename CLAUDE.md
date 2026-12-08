@@ -38,7 +38,7 @@ stack et mêmes conventions : s'en inspirer avant d'inventer).
   `recategorize_rows`, annulations), règles par défaut `data/cathegorie.json` + mes règles en base.
 - Auth : `services/auth_service.py` (un compte, scrypt, session 30 j) ; compte créé par `scripts/set_password.py`.
 - Synchro TR : `services/tr_sync_service.py`, `services/tr_session_store.py`.
-- Front : `views/static/index.html` (reçoit le CSV de `/api/load_releve`).
+- Front : `views/static/index.html` (JS sans framework, données via `/api/data`, graphiques SVG/CSS) ; ancienne interface `legacy.html` sur `/ancien` (à supprimer).
 - Tests : `python -m pytest -q` (base temporaire par test, `tests/conftest.py`).
 - Déploiement : push `main` → `.github/workflows/deploy.yml` → SSH VPS `/opt/check-trade` → copie de la
   base → `docker compose build --pull && up -d` → contrôle `/api/health`.

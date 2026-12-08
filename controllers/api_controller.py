@@ -19,7 +19,7 @@ from flask import Blueprint, Response, jsonify, request
 
 import parser as tx
 from db.connection import get_db
-from db.repository import Repository, RowError
+from db.repository import Repository, RowError, row_to_record
 from services.auth_service import AuthService
 from services.credentials_service import TRCredentials
 from services.security_service import SecurityService
@@ -34,6 +34,7 @@ security = SecurityService()
 auth = AuthService()
 
 MAX_FILE_SIZE = 3 * 1024 * 1024  # 3 Mo
+FIXED_KEY = "analysis.fixed"  # {"merchants": {nom: true|false}} : choix manuels
 OWNER = "owner"  # appli mono-utilisateur : identifiant fixe pour TRSessionStore
 VALID_STATUSES = ("", tx.STATUS_ACTIVE, tx.STATUS_CANCELLED, tx.STATUS_INTERNAL)
 
@@ -229,23 +230,71 @@ def update_category():
 # Relevé
 # ---------------------------------------------------------------------------
 
+def _refresh_rows(r: Repository) -> list[list[str]]:
+    """Règles actuelles + détection des paires annulées (un statut posé reste sticky)."""
+    rows = r.load_rows()
+    if not rows:
+        return rows
+    rows = tx.recategorize_rows(rows, user_known_merchants=r.merchant_rules())
+    rows, nb_paired = tx.detect_and_flag_cancellations(rows)
+    stats = _save(r, rows, source="recategorize")
+    if stats["updated"]:
+        logger.info("refresh : %d ligne(s) mises à jour (%d paire(s) annulée(s))",
+                    stats["updated"], nb_paired)
+    return r.load_rows()
+
+
 @api_bp.route("/load_releve")
 @require_login
 def load_releve():
     """Toutes les transactions, en CSV (format parser.COLNAMES)."""
     r = repo()
-    rows = r.load_rows()
+    rows = _refresh_rows(r)
     if not rows:
         return jsonify({"error": "Aucune transaction : importe un relevé ou synchronise TR."}), 404
+    return Response(tx.rows_to_csv_text(rows), mimetype="text/csv; charset=utf-8")
 
-    # Règles actuelles + détection des paires annulées (un statut posé reste sticky).
-    rows = tx.recategorize_rows(rows, user_known_merchants=r.merchant_rules())
-    rows, nb_paired = tx.detect_and_flag_cancellations(rows)
-    stats = _save(r, rows, source="recategorize")
-    if stats["updated"]:
-        logger.info("load_releve : %d ligne(s) mises à jour (%d paire(s) annulée(s))",
-                    stats["updated"], nb_paired)
-    return Response(tx.rows_to_csv_text(r.load_rows()), mimetype="text/csv; charset=utf-8")
+
+@api_bp.route("/data")
+@require_login
+def data():
+    """
+    Tout ce dont l'interface a besoin, en un appel JSON : transactions (montants en
+    centimes, négatif = sortie), catégories, dépenses fixes, état Trade Republic.
+    """
+    r = repo()
+    records = [row_to_record(row) for row in _refresh_rows(r)]
+    keep = ("id", "date", "type", "amount_cents", "description", "merchant", "category", "status")
+    last_sync = r.get_kv("tr.last_sync") or {}
+    return jsonify({
+        "transactions": [{k: rec[k] for k in keep} for rec in records],
+        "categories": list(tx.load_categories_json().get("categories", {}).keys()),
+        "fixed": r.get_kv(FIXED_KEY) or {"merchants": {}},
+        "tr": {"balance": r.tr_balance(), "last_sync_at": last_sync.get("last_sync_at")},
+        "version": os.getenv("APP_VERSION") or "dev",
+    })
+
+
+@api_bp.route("/fixed", methods=["POST"])
+@require_login
+def set_fixed():
+    """
+    Marque un marchand comme dépense fixe (prévisible) ou non.
+    Body : {"merchant": "...", "fixed": true|false|null} (null = revenir à la détection auto).
+    """
+    body = request.get_json(silent=True) or {}
+    merchant = str(body.get("merchant") or "").strip()
+    fixed = body.get("fixed")
+    if not merchant or fixed not in (True, False, None):
+        return jsonify({"error": "marchand et fixed (true/false/null) requis"}), 400
+    r = repo()
+    data = r.get_kv(FIXED_KEY) or {"merchants": {}}
+    if fixed is None:
+        data["merchants"].pop(merchant, None)
+    else:
+        data["merchants"][merchant] = fixed
+    r.set_kv(FIXED_KEY, data)
+    return jsonify({"ok": True, "fixed": data})
 
 
 @api_bp.route("/export.csv")

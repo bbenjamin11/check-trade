@@ -89,7 +89,7 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
 | Langage | Python 3.11 | déjà en place, `pytr` est en Python |
 | Web | Flask + gunicorn | idem Neuf Mètres |
 | Données | SQLite (WAL) | un fichier, requêtes SQL, ouvrable avec DB Browser / Excel (ODBC) / Claude |
-| Front | HTML + JS + Chart.js **copié en local** (pas de CDN) | CSP stricte, fonctionne hors ligne |
+| Front | Une page HTML + JS sans framework, graphiques en SVG/CSS (aucun CDN) | 4 onglets, mobile d'abord ; CSP stricte possible |
 | Mobile | PWA (manifeste + service worker) + Web Push | pas de store, pas de Firebase |
 | IA | serveur MCP intégré à Flask | même modèle que Neuf Mètres |
 | Déploiement | Docker Compose sur le VPS, GitHub Actions → SSH | idem Neuf Mètres |

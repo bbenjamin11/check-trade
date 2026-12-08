@@ -20,6 +20,21 @@ Légende : *(moi)* = action manuelle de ma part (VPS, téléphone, comptes), pas
       pour activer « Santé du VPS », une fois le HTTPS en place
 - [ ] Dans 2-3 semaines : supprimer `data/users/` sur le VPS et la copie de sécurité
 
+## Nouvelle interface (V1) ✅
+
+([analyse-depenses.md](analyse-depenses.md) §0 — maquettes validées)
+
+- [x] 4 onglets (Accueil, Dépenses, Analyse, À classer) + bouton « + » ; barre latérale sur ordinateur
+- [x] `/api/data` (tout en JSON, un appel) et `/api/fixed` (dépenses fixes marquées à la main)
+- [x] Analyse : période (ce mois / 3 / 12 mois) vs référence (mois précédent, moyenne 6 mois, an dernier),
+      camembert, statut par catégorie (en baisse / maîtrisé / à surveiller / dérape), grille mois par mois,
+      fixe vs variable, rythme du mois + projection, top marchands, entrées/sorties cumulées
+- [x] Dépenses fixes : détection auto (même marchand ≥3 des 4 derniers mois, montant stable) + case « Dépense fixe »
+- [x] Ancienne interface gardée sur `/ancien`
+- [ ] *(moi)* Tester la V1 sur téléphone et ordinateur, puis supprimer `/ancien` (`views/static/legacy.html`)
+- [ ] Catégorie pour une seule opération (aujourd'hui : règle par marchand ; `recategorize_rows` l'écraserait)
+- [ ] Distinguer « fixe » (prêt, assurance) et « budget récurrent » (courses) dans la détection
+
 ## Phase 0 — Remettre à plat ✅
 
 - [ ] *(moi)* **Passer le dépôt GitHub en privé** (données perso, journaux des workflows publics)
@@ -65,8 +80,8 @@ Légende : *(moi)* = action manuelle de ma part (VPS, téléphone, comptes), pas
 - [x] `scripts/migrate_csv_to_sqlite.py` (PIN au clavier, `--dry-run`, contrôle des totaux, annulation si écart)
 - [x] `scripts/backup_db.py` (copie cohérente, lancée à chaque déploiement)
 - [x] Export CSV pour Excel (`/api/export.csv`)
-- [ ] Bouton « Exporter » dans l'interface
-- [ ] Générateur de fausses données pour une base de démo / captures
+- [x] Bouton « Exporter » dans l'interface (menu « + » / barre latérale)
+- [ ] Générateur de fausses données pour une base de démo / captures (`scripts/`, à partir du jeu de test de la V1)
 - [ ] Après la migration en prod : retirer `cryptography` de `requirements.txt` si plus rien ne s'en sert
 
 ## Phase 3 — Sécurité d'accès (simple)
@@ -85,15 +100,17 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 
 ([analyse-depenses.md](analyse-depenses.md))
 
-- [ ] Écran **« Ce qui augmente »** : période A vs B par catégorie → marchand → transactions ; nouveaux marchands ; fréquence vs panier
-- [ ] Écran **« À classer »** : marchands non classés / Divers triés par montant, classement en lot, compteur global
-- [ ] Écran **« Explorer »** : tableau filtrable / triable / paginé, édition en ligne, export du filtre
+- [x] Comparaison période / référence par catégorie (onglet Analyse) — reste : drill-down marchand, nouveaux marchands, fréquence vs panier
+- [ ] Écran **« Ce qui augmente »** (détail) : période A vs B par catégorie → marchand → transactions ; nouveaux marchands ; fréquence vs panier
+- [x] Écran **« À classer »** : marchands en Divers triés par montant, un choix par marchand, compteur global, onglet marchands récurrents
+- [x] Écran **« Dépenses »** : recherche, filtres mois / catégorie / sens / annulées, fiche d'opération (catégorie, statut, fixe)
+- [ ] Export du filtre courant, tri par colonne sur ordinateur
 - [ ] « Divers » n'est plus le défaut : non classé = vide
 - [ ] Règles regex (`SUMUP *`, `PAY*`, `MOLLIE *`) + regroupement des variantes de marchands
 - [ ] Revoir les catégories (High-Tech vs Gadgets…) + note libre par transaction
 - [ ] Table `categories` + budgets mensuels
 - [ ] Page **« Qualité »** : doublons probables, soldes incohérents, trous de synchro, montants inhabituels
-- [ ] Vue mobile (cartes au lieu du tableau)
+- [x] Vue mobile (cartes au lieu du tableau)
 
 ## Phase 5 — Smartphone : PWA + notifications
 
@@ -149,7 +166,7 @@ Belfius = **PDF uniquement** (pas d'export CSV).
 - [ ] Catégories « charges fixes » (prêts, énergie, assurances, télécom)
 - [ ] Table `recurring` + détection automatique + confirmation
 - [ ] Lignes estimées pour les mois sans relevé (affichées à part, exclues par défaut)
-- [ ] Vue « charges fixes vs dépenses variables »
+- [x] Vue « charges fixes vs dépenses variables » (V1, sur les marchands TR ; Belfius à venir)
 
 ## Plus tard / idées
 

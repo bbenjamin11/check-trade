@@ -8,6 +8,28 @@ Liens : [README.md](README.md) · [TODO.md](TODO.md) · [donnees-sqlite.md](donn
 
 ---
 
+## 0. Interface V1 (en ligne)
+
+Maquettes validées puis codées dans `views/static/index.html` (JS sans framework, graphiques en SVG/CSS) :
+
+| Onglet | Contenu |
+|---|---|
+| Accueil | dépensé ce mois vs mois précédent au même jour, repère moyenne 6 mois, projection fin de mois ; solde TR, entrées, net ; « Ce qui augmente » (catégories vs moyenne 6 mois au même jour) ; 6 derniers mois (clic → Dépenses) ; fixes à venir |
+| Dépenses | recherche, filtres (mois, catégorie, sens, annulées / internes), groupé par jour ; fiche : catégorie (= règle du marchand), statut, « dépense fixe » |
+| Analyse | période **ce mois** (à date égale) / **3 mois** / **12 mois** complets, comparée au mois précédent, à la moyenne 6 mois ou à l'an dernier ; camembert ; statut par catégorie ; grille mois par mois ; fixe vs variable ; rythme du mois ; top marchands ; entrées / sorties cumulées |
+| À classer | marchands en « ❓ Divers » triés par montant, un tap = règle ; onglet marchands récurrents (≥ 3 opérations) |
+| + | synchro TR, import PDF, saisie manuelle, export CSV, nettoyage des doublons, ancienne interface, déconnexion |
+
+**Statut d'une catégorie** (écart à la référence) : en baisse ≤ −10 % · maîtrisé ±10 % (ou < 10 €) ·
+à surveiller +10 à +25 % · dérape > +25 %.
+
+**Dépenses fixes** : un marchand est « fixe » s'il apparaît au moins 3 des 4 derniers mois complets
+avec un total mensuel stable (écart max − min ≤ 50 % de la médiane), ou si je l'ai marqué à la main
+(`kv['analysis.fixed']`, `/api/fixed` ; je peux aussi retirer un marchand détecté). Montant attendu =
+médiane mensuelle ; « encore à payer » = attendu − déjà payé ce mois.
+
+**Exclu des totaux** : statuts `annulee` / `interne` et catégorie « 🔄 Virement interne / Non-dépense ».
+
 ## 1. La question de départ
 
 > Mes dépenses ont augmenté. Où ? Courses, Amazon, gadgets, autre chose ? Et tout ce qui n'est pas

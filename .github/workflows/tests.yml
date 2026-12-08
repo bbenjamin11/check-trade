@@ -41,5 +41,7 @@ jobs:
           check /api/auth/status 200
           check /api/load_releve 401
           check /api/export.csv 401
+          check /api/data 401
+          check /ancien 200
       - if: failure()
         run: docker logs ct
