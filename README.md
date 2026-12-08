@@ -55,7 +55,7 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
 | ✅ | **Export CSV** | `/api/export.csv`, ouvrable dans Excel |
 | 🔜 | **Analyse « qu'est-ce qui augmente »** | comparaison de périodes, top hausses, non-classés — [analyse-depenses.md](analyse-depenses.md) |
 | 🔜 | **PWA + `/installer`** | icône sur l'écran d'accueil Android — [application-smartphone.md](application-smartphone.md) |
-| 🔜 | **Notifications push** | synchro TR trop ancienne, déploiement réussi, serveur démarré, 3 connexions ratées |
+| ✅ | **Notifications push** | budget dépassé, synchro TR à faire, à classer, bilan du mois, connexions ratées, nouvelle version — [application-smartphone.md](application-smartphone.md) §4 |
 | ✅ | **Connecteur IA (MCP)** | fouiller les données depuis Claude, aide au classement (`/mcp`) — [connecteur-ia.md](connecteur-ia.md) |
 | ✅ | **Compte Belfius** | relevés PDF (Belfius n'exporte pas en CSV) lus par Claude et importés via MCP (`import_transactions`, soldes contrôlés) ; récurrents extrapolés 🔜 |
 
@@ -77,7 +77,7 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
  │   ├─ services/     (auth, synchro TR)                           │
  │   ├─ parser.py     (PDF TR, marchands, catégories, doublons)    │
  │   ├─ db/           (SQLite : connexion, migrations, requêtes)   │
- │   ├─ notify/       (Web Push VAPID)            🔜               │
+ │   ├─ notify/       (Web Push VAPID)            ✅               │
  │   └─ mcp_server/   (outils MCP + OAuth)        ✅               │
  └────────────┬────────────────────────────────────────────────────┘
               ▼

@@ -73,7 +73,7 @@ E-commerce, 💻 High-Tech, 🍕 Resto / Bar / Café, 📺 Streaming / IA / Abon
 | 🔜 | Découper les catégories trop larges : « 💻 High-Tech » vs « 🎮 Gadgets », « Amazon » par contenu impossible (le relevé ne dit pas ce qui a été acheté) → au moins une note libre par transaction |
 | 🔜 | Sous-catégories ? **Non** au début : une note + un tag suffisent (keep it simple) |
 | ✅ | Budget mensuel par catégorie (kv `budgets`, centimes) → carte « Budgets du mois » sur l'accueil : dépensé / budget, trait = où j'en serais à rythme régulier (budget × jour / jours du mois), état **dans le rythme** / **en avance** (> +10 % et ≥ 10 € au-dessus du rythme) / **dépassé**. Saisie : + → Budgets (repères moyenne 6 mois et mois dernier, bouton « pré-remplir avec mes moyennes »), ou Claude (`get_budgets`, `set_budgets` en `dry_run`). Limite : une dépense fixe payée en début de mois paraît « en avance » |
-| 🔜 | Notification si budget dépassé (phase 5) |
+| ✅ | Notification si budget dépassé, ou 80 % atteints plus vite que le mois ne passe ([application-smartphone.md](application-smartphone.md) §4) |
 | 🔜 | Règles par regex pour les marchands à préfixe variable (`SUMUP *…`, `PAY*…`, `MOLLIE *…`) |
 | 🔜 | Normalisation marchands : regrouper les variantes (`AMZN MKTP`, `AMAZON.FR`, `AMAZON EU`) |
 

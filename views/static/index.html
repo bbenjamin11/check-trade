@@ -137,7 +137,7 @@ svg.chart{width:100%;height:auto;display:block}
 .menuitem b{display:block;font-size:16px;font-weight:600}
 .menuitem small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .msg{border-radius:14px;padding:12px 14px;font-size:14px}
-.msg.ok{background:var(--ok-bg);color:var(--ok-ink)} .msg.err{background:#FEE2E2;color:#7F1D1D} .msg.info{background:var(--accent-soft);color:var(--accent-ink)}
+.msg.ok{background:var(--ok-bg);color:var(--ok-ink)} .msg.warn{background:var(--warn-bg);color:var(--warn-ink)} .msg.err{background:#FEE2E2;color:#7F1D1D} .msg.info{background:var(--accent-soft);color:var(--accent-ink)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:#fff;padding:12px 16px;border-radius:12px;font-size:14px;z-index:60;max-width:calc(100% - 32px)}
 
 /* ---- ordinateur */
@@ -237,6 +237,7 @@ const ICON = {
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
   pin: '<path d="M12 17v5M8 3h8l-1 6 3 3H6l3-3z"/>',
   old: '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
 };
 const svg = (name, size = 22, sw = 2) =>
@@ -930,6 +931,7 @@ function addSheet() {
     <button class="menuitem" data-action="manual"><span class="ico" style="background:#DCFCE7;color:#15803D">${svg("pen")}</span><span><b>Saisir une opération</b><small>Espèces, oubli, autre banque</small></span></button>
     ${matchMedia("(display-mode: standalone)").matches ? "" : `<a class="menuitem" href="/installer"><span class="ico" style="background:#E0E7FF;color:#3730A3">${svg("phone")}</span><span><b>Installer l'appli</b><small>Icône sur l'écran d'accueil, plein écran</small></span></a>`}
     <button class="menuitem" data-action="budgets"><span class="ico" style="background:#FEF3C7;color:#B45309">${svg("chart")}</span><span><b>Budgets</b><small>Un montant par mois pour chaque catégorie</small></span></button>
+    <button class="menuitem" data-action="notif"><span class="ico" style="background:#FCE7F3;color:#BE185D">${svg("bell")}</span><span><b>Notifications</b><small>Budget dépassé, synchro à faire, bilan du mois…</small></span></button>
     <button class="menuitem" data-action="ia"><span class="ico" style="background:#F3E8FF;color:#7E22CE">${svg("spark")}</span><span><b>Connexions IA</b><small>Claude classe, analyse et importe tes relevés Belfius</small></span></button>
     <a class="menuitem" href="/api/export.csv"><span class="ico" style="background:var(--soft);color:#374151">${svg("down")}</span><span><b>Exporter en CSV</b><small>Toutes les opérations, ouvrable dans Excel</small></span></a>
     <button class="menuitem" data-action="dedupe"><span class="ico" style="background:var(--soft);color:#374151">${svg("broom")}</span><span><b>Nettoyer les doublons</b><small>Supprime les opérations en double</small></span></button>
@@ -1152,6 +1154,75 @@ async function iaSheet() {
     <h3 style="margin:16px 0 8px">Activité récente</h3>${acts}
   </div>`, { back: addSheet });
 }
+// ── Notifications push ───────────────────────────────────────────────────
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+function keyBytes(b64) {
+  const raw = atob((b64 + "=".repeat((4 - b64.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+async function currentPushSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+function deviceName() {
+  const ua = navigator.userAgent;
+  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Appareil";
+  const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "navigateur";
+  return `${os} · ${br}`;
+}
+async function notifSheet() {
+  openSheet("Notifications", `<p class="sub" style="padding:8px 0">Chargement…</p>`, { back: addSheet });
+  let d, sub = null;
+  try { d = await api("/api/push"); sub = await currentPushSub(); }
+  catch (e) { return openSheet("Notifications", `<p class="msg err">❌ ${esc(e.message)}</p>`, { back: addSheet }); }
+  const here = sub && d.devices.length ? "on" : "off";
+  let state;
+  if (!d.configured) state = `<p class="msg warn">Le serveur n'a pas encore sa clé de notifications : elle est posée au prochain déploiement.</p>`;
+  else if (!pushSupported()) state = `<p class="msg warn">Ce navigateur ne gère pas les notifications. Sur Android, ouvre l'appli installée (ou Chrome).${/iPhone|iPad/.test(navigator.userAgent) ? " Sur iPhone : installe d'abord l'appli sur l'écran d'accueil." : ""}</p>`;
+  else if (Notification.permission === "denied") state = `<p class="msg warn">Notifications bloquées pour ce site. Autorise-les dans les réglages du navigateur (cadenas à côté de l'adresse → Autorisations), puis reviens ici.</p>`;
+  else state = here === "on"
+    ? `<div class="row-between" style="gap:8px"><span>✅ <b>Actives sur cet appareil</b></span><button class="btn" data-pushoff>Couper ici</button></div>
+       <button class="btn block" data-pushtest>Envoyer une notification de test</button>`
+    : `<button class="btn primary block" data-pushon>Activer sur cet appareil</button>`;
+  const prefs = d.kinds.map(([k, label]) => `<label style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;border-bottom:1px solid var(--line)">
+      <input type="checkbox" data-pushpref="${esc(k)}" ${d.prefs[k] ? "checked" : ""} style="width:20px;height:20px"> <span>${esc(label)}</span></label>`).join("");
+  const kindLabel = { budget: "Budget", sync: "Synchro", todo: "À classer", monthly: "Bilan", security: "Sécurité", server: "Serveur" };
+  openSheet("Notifications", `<div style="display:flex;flex-direction:column;gap:12px">
+    ${state}
+    <span class="sub" style="font-size:12px">Appareils abonnés : ${d.devices.length ? d.devices.map((x) => esc(x.device || "appareil")).join(", ") : "aucun"}. Les textes ne montrent jamais de montant (écran verrouillé).</span>
+    <h3 style="margin:4px 0 0">Me prévenir pour</h3><div>${prefs}</div>
+    <h3 style="margin:4px 0 0">Dernières envoyées</h3>
+    ${d.recent.length ? d.recent.map((n) => `<div style="display:flex;gap:8px;font-size:13px;padding:4px 0"><span class="sub" style="white-space:nowrap">${shortDT(utcDate(n.created_at))}</span><span><b>${esc(kindLabel[n.kind] || n.kind)}</b> · ${esc(n.title)}</span></div>`).join("") : `<span class="sub">Aucune pour l'instant.</span>`}
+  </div>`, { back: addSheet });
+  document.querySelectorAll("[data-pushpref]").forEach((el) => el.addEventListener("change", () =>
+    api("/api/push/prefs", { json: { prefs: { [el.dataset.pushpref]: el.checked } } }).then(() => toast("✓ Enregistré")).catch((e) => toast("❌ " + e.message))));
+  const on = document.querySelector("[data-pushon]"), off = document.querySelector("[data-pushoff]"), test = document.querySelector("[data-pushtest]");
+  if (on) on.addEventListener("click", async () => {
+    on.disabled = true;
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") throw new Error(perm === "denied" ? "Notifications refusées." : "Pas de réponse à la demande.");
+      const reg = await navigator.serviceWorker.ready;
+      let s = await reg.pushManager.getSubscription();
+      if (s) await s.unsubscribe();  // clé du serveur peut avoir changé
+      s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(d.public_key) });
+      await api("/api/push/subscribe", { json: { subscription: s.toJSON(), device: deviceName() } });
+      toast("✓ Notifications activées"); notifSheet();
+    } catch (e) { on.disabled = false; toast("❌ " + e.message); }
+  });
+  if (off) off.addEventListener("click", async () => {
+    try { const s = await currentPushSub(); if (s) { await api("/api/push/unsubscribe", { json: { endpoint: s.endpoint } }); await s.unsubscribe(); } toast("Notifications coupées ici"); notifSheet(); }
+    catch (e) { toast("❌ " + e.message); }
+  });
+  if (test) test.addEventListener("click", async () => {
+    test.disabled = true;
+    try { await api("/api/push/test", { method: "POST" }); toast("Test envoyé : il arrive dans quelques secondes"); }
+    catch (e) { toast("❌ " + e.message); }
+    test.disabled = false;
+  });
+}
+
 async function importUndo(id) {
   if (!confirm("Annuler cet import ? Ses opérations seront supprimées.")) return;
   try { const r = await api(`/api/imports/${id}/undo`, { method: "POST" }); toast(`Import annulé (${r.deleted} opérations)`); await loadData(); iaSheet(); }
@@ -1193,6 +1264,7 @@ document.addEventListener("click", (e) => {
     if (a === "dedupe") { closeSheet(); return dedupe(); }
     if (a === "ia") return iaSheet();
     if (a === "budgets") return budgetSheet();
+    if (a === "notif") return notifSheet();
     if (a === "logout") return logout();
   }
   if (ds.iarevoke) return iaRevoke(+ds.iarevoke);
@@ -1275,6 +1347,7 @@ $("login-form").addEventListener("submit", async (e) => {
     if (["tx", "ana", "todo"].includes(q.get("tab"))) S.view = q.get("tab");
     await showApp();
     if (q.get("action") === "sync") syncSheet();
+    if (q.get("tab") === "tx" && q.get("cat")) go("tx", { month: curKey(), cat: q.get("cat") });
     if (q.has("tab") || q.has("action")) history.replaceState(null, "", "/");
   } catch (e) { showLogin(); }
 })();

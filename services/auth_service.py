@@ -109,6 +109,8 @@ class AuthService:
                 st["locked_until"] = time.time() + LOCKOUT_SECONDS
                 st["count"] = 0
         logger.warning("AUTH_FAIL ip=%s remaining=%d", ip, remaining)
+        if remaining in (MAX_ATTEMPTS - 3, 0):
+            _alert_failed_logins(ip, remaining)
         return remaining
 
     def record_success(self, ip: str) -> None:
@@ -150,3 +152,15 @@ class AuthService:
     @staticmethod
     def close_session() -> None:
         session.clear()
+
+
+def _alert_failed_logins(ip: str, remaining: int) -> None:
+    """Notification push « connexions ratées » (3e échec, puis blocage), une fois par adresse et par heure."""
+    from notify import push, webpush
+
+    if webpush.Vapid.from_env() is None:
+        return
+    hour = time.strftime("%Y-%m-%dT%H", time.gmtime())
+    title = "Accès bloqué 15 min après 5 mots de passe faux" if remaining == 0 else "3 mots de passe faux sur Check Trade"
+    push.notify_in_background("security", f"{ip}:{hour}:{remaining}", title,
+                              f"Depuis l'adresse {ip}. Si ce n'est pas toi, rien n'est ouvert, mais garde un œil.", "/")

@@ -39,5 +39,17 @@ jobs:
               if [ "$i" = 30 ]; then echo "L'appli ne répond pas"; docker compose logs --tail 50 app; exit 1; fi
               sleep 2
             done
+            # Notifications push : clé VAPID créée UNE fois (jamais remplacée : tous les abonnements
+            # mourraient). Le .env est copié avant ; la clé n'est jamais affichée.
+            if ! grep -q '^VAPID_PRIVATE_KEY=..*' .env; then
+              cp .env ".env.bak-$(date +%Y%m%d-%H%M%S)"
+              KEY=$(docker compose exec -T app python -c "from notify.webpush import generate_private_key_b64; print(generate_private_key_b64())")
+              sed -i '/^VAPID_PRIVATE_KEY=/d' .env
+              echo "VAPID_PRIVATE_KEY=$KEY" >> .env
+              grep -q '^VAPID_SUBJECT=..*' .env || echo "VAPID_SUBJECT=https://trade-bernotti.duckdns.org" >> .env
+              echo "Clé VAPID ajoutée au .env : redémarrage"
+              docker compose up -d --force-recreate app
+              for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5000/api/health >/dev/null && break; sleep 2; done
+            fi
             docker image prune -f
             docker builder prune -f --filter "until=72h"

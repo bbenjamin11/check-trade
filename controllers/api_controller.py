@@ -314,6 +314,69 @@ def set_budgets():
     return jsonify({"ok": True, "budgets": budgets})
 
 
+# ---------------------------------------------------------------------------
+# Notifications push
+# ---------------------------------------------------------------------------
+
+@api_bp.route("/push")
+@require_login
+def push_state():
+    from notify import push, webpush
+
+    conn = repo().conn
+    vapid = webpush.Vapid.from_env()
+    return jsonify({"configured": vapid is not None, "public_key": vapid.public_key_b64 if vapid else None,
+                    "devices": push.devices(conn), "prefs": push.prefs(conn), "kinds": [list(kv) for kv in push.KINDS.items()],
+                    "recent": push.recent(conn)})
+
+
+@api_bp.route("/push/subscribe", methods=["POST"])
+@require_login
+def push_subscribe():
+    from notify import push
+
+    body = request.get_json(silent=True) or {}
+    sub = push.valid_subscription(body.get("subscription"))
+    if sub is None:
+        return jsonify({"error": "Abonnement invalide."}), 400
+    push.subscribe(repo().conn, sub, str(body.get("device") or "")[:80])
+    return jsonify({"ok": True})
+
+
+@api_bp.route("/push/unsubscribe", methods=["POST"])
+@require_login
+def push_unsubscribe():
+    from notify import push
+
+    endpoint = str((request.get_json(silent=True) or {}).get("endpoint") or "")
+    return jsonify({"ok": push.unsubscribe(repo().conn, endpoint)})
+
+
+@api_bp.route("/push/prefs", methods=["POST"])
+@require_login
+def push_prefs():
+    from notify import push
+
+    changes = (request.get_json(silent=True) or {}).get("prefs")
+    if not isinstance(changes, dict):
+        return jsonify({"error": "prefs requis"}), 400
+    return jsonify({"ok": True, "prefs": push.set_prefs(repo().conn, changes)})
+
+
+@api_bp.route("/push/test", methods=["POST"])
+@require_login
+def push_test():
+    from notify import push, webpush
+
+    if webpush.Vapid.from_env() is None:
+        return jsonify({"error": "Notifications pas encore configurées sur le serveur."}), 503
+    n = push.send_all(repo().conn, {"title": "Test Check Trade", "body": "Les notifications marchent sur cet appareil.",
+                                    "url": "/", "tag": "test"})
+    if not n:
+        return jsonify({"error": "Aucun appareil n'a reçu le test (abonnement expiré ?). Réactive les notifications."}), 502
+    return jsonify({"ok": True, "sent": n})
+
+
 @api_bp.route("/imports")
 @require_login
 def imports_list():

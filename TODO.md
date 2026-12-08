@@ -123,12 +123,13 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 - [x] Manifeste + icônes (dont maskable, `scripts/make_icons.py`) + raccourcis (À classer, Analyse, Synchro TR)
 - [x] Service worker (statique seulement, jamais `/api/*`) + page hors ligne
 - [x] Page publique `/installer` (bouton d'installation, navigateur intégré, iPhone)
-- [ ] `notify/` : Web Push VAPID (`pywebpush`), `push_subscriptions`, `notifications_log`
-- [ ] Réglages : activer, choisir les types, « Envoyer un test »
-- [ ] Notifications : synchro TR > 7 j, déploiement réussi, serveur démarré, 3 connexions ratées,
-      sauvegarde ratée, budget dépassé, bilan mensuel, lignes à classer
-- [ ] `scripts/daily.py` + cron sur le VPS
-- [ ] Workflow « Configurer les secrets » (VAPID…)
+- [x] `notify/` : Web Push VAPID (sans pywebpush), `push_subscriptions`, `notifications_log` (migration 4)
+- [x] + → Notifications : activer, choisir les types, « Envoyer un test »
+- [x] Notifications : budget 80 % / dépassé, synchro TR > 7 j, à classer ≥ 10, bilan du mois, 3 mots de passe faux,
+      nouvelle version / redémarrage
+- [x] Tâche de fond dans gunicorn (`gunicorn.conf.py` → `notify/scheduler.py`, toutes les 15 min) au lieu d'un cron
+- [x] Clé VAPID créée automatiquement par `deploy.yml`
+- [ ] Notification « sauvegarde ratée » (avec la phase 7)
 - [ ] *(moi)* Installer sur mon Android, tester chaque notification
 
 ## Phase 6 — Connecteur IA (MCP)

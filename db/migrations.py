@@ -143,6 +143,28 @@ MIGRATIONS: list[str] = [
     ALTER TABLE imports ADD COLUMN account_id INTEGER REFERENCES accounts(id);
     ALTER TABLE imports ADD COLUMN undone_at TEXT;
     """,
+    # 4 — notifications push : appareils abonnés, journal (une alerte n'est envoyée qu'une fois)
+    """
+    CREATE TABLE push_subscriptions (
+        id          INTEGER PRIMARY KEY,
+        endpoint    TEXT NOT NULL UNIQUE,
+        p256dh      TEXT NOT NULL,
+        auth        TEXT NOT NULL,
+        device      TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+        last_ok_at  TEXT,
+        failures    INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE notifications_log (
+        id          INTEGER PRIMARY KEY,
+        kind        TEXT NOT NULL,
+        key         TEXT NOT NULL,
+        title       TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+        sent        INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (kind, key)
+    );
+    """,
 ]
 
 

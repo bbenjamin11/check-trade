@@ -53,33 +53,33 @@ La page `/installer` est **publique** (pas de données), le reste du site exige 
 
 ## 4. Notifications push
 
-### Technique
+### Technique (en ligne)
 
-- **Web Push + VAPID** avec `pywebpush` (comme Neuf Mètres) : aucun service tiers à part le
-  service push du navigateur (Google FCM pour Chrome, transparent).
-- Clés : `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` dans `.env` du VPS (posées par le
-  workflow « Configurer les secrets »).
-- Table `push_subscriptions` (endpoint, clés, appareil, date) ; une souscription qui répond 404/410
-  est supprimée.
-- Table `notifications_log` (type, date, envoyée ?) : sert à ne pas renvoyer la même alerte en boucle.
-- Page Réglages : « Activer les notifications » + case par type + bouton « Envoyer un test ».
-- Le texte d'une notification ne contient **pas de montant détaillé** (il s'affiche sur l'écran
-  verrouillé) : « Bilan de novembre disponible », pas « 1 234 € chez Amazon ».
+- **Web Push + VAPID** sans dépendance : `notify/webpush.py` (repris de Neuf Mètres, `cryptography`
+  seule, vérifié contre la RFC 8291). Aucun service tiers à part le service push du navigateur.
+- Clé : `VAPID_PRIVATE_KEY` + `VAPID_SUBJECT` dans le `.env` du VPS, **créées automatiquement par
+  `deploy.yml`** si absentes (jamais remplacées : tous les abonnements mourraient ; `.env` copié avant).
+- Table `push_subscriptions` (migration 4 ; 5 appareils max ; 404/410 ou 5 échecs → retiré),
+  `notifications_log` (`UNIQUE(kind, key)` : chaque alerte part une seule fois).
+- Tâche de fond `notify/scheduler.py`, lancée par `gunicorn.conf.py` (1 worker) : annonce du démarrage
+  puis règles (`notify/checks.py`) toutes les 15 min. Pas de cron.
+- Appli : + → **Notifications** : activer sur cet appareil, test, un interrupteur par type, dernières envoyées.
+- Les textes ne contiennent **pas de montant** (écran verrouillé).
+- Tant qu'aucun appareil n'est abonné, rien n'est noté : les alertes en cours partent au premier abonnement.
 
 ### Les notifications
 
-| Type | Quand | Qui déclenche |
-|---|---|---|
-| **Synchro TR ancienne** | dernière synchro TR il y a > `SYNC_REMINDER_DAYS` jours (défaut 7), puis rappel tous les 3 j max | cron quotidien (`scripts/daily.py`) |
-| **Déploiement réussi** | l'appli démarre avec un `APP_VERSION` différent du précédent | au démarrage (`notify/startup.py`) |
-| **Serveur démarré** | redémarrage sans nouvelle version (crash, reboot VPS) | au démarrage |
-| **Serveur indisponible** | `/api/health` ne répond pas | workflow « Santé du VPS » (GitHub Actions, de l'extérieur) — mais il ne peut pas pousser si l'appli est morte → **e-mail GitHub** (échec du workflow) ou ntfy, voir §5 |
-| **3 connexions ratées** | 3 échecs de mot de passe consécutifs (fenêtre 15 min) | `services/auth_service.py` |
-| **Nouvel appareil connecté** | connexion réussie depuis un appareil inconnu | auth |
-| **Budget dépassé** | catégorie ≥ 100 % (et 80 %) du budget du mois | après chaque import |
-| **Bilan mensuel** | le 1er du mois | cron |
-| **Lignes à classer** | > N lignes non classées après une synchro | après synchro |
-| **Sauvegarde ratée** | la sauvegarde hors VPS a échoué | script de sauvegarde |
+| Type (`kind`) | Quand | Clé (une fois par…) | Ouvre |
+|---|---|---|---|
+| `budget` | catégorie au-dessus de son budget ; ou ≥ 80 % plus vite que le mois ne passe | mois + catégorie + palier | Dépenses de la catégorie / accueil |
+| `sync` | dernière synchro TR il y a ≥ `SYNC_REMINDER_DAYS` (7) jours, puis tous les 3 jours | date de synchro + vague | modale Synchro |
+| `todo` | ≥ 10 dépenses en Divers | semaine | À classer |
+| `monthly` | du 1er au 3 du mois, s'il y a des dépenses le mois précédent | mois | Analyse |
+| `security` | 3e mot de passe faux, puis blocage (login web et page OAuth) | adresse IP + heure | — |
+| `server` | démarrage avec une nouvelle `APP_VERSION` (titre = message du commit) ; sinon « redémarré » | version / minute | — |
+
+**Serveur indisponible** : pas de push possible (l'appli est arrêtée) → e-mail GitHub du workflow
+« Santé du VPS » (§5).
 
 Pourquoi un **rappel** et pas une synchro automatique : Trade Republic exige un code 2FA reçu sur
 l'app mobile à chaque connexion `pytr` ; une synchro sans moi est impossible (et déconnecterait
