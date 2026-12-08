@@ -250,3 +250,37 @@ def test_import_belfius_statement(client, owner):
     assert client.post(f"/api/imports/{done['import_id']}/undo").json["deleted"] == 4
     assert client.post(f"/api/imports/{done['import_id']}/undo").status_code == 404
     assert owner.conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 4
+
+
+def test_budgets_via_mcp_and_app(client, owner):
+    token = connect_claude(client)
+    dry = result(call(client, token, "set_budgets", budgets=[{"category": "jeux video", "monthly_eur": 30}]))
+    assert not dry["isError"] and dry["structuredContent"]["changes"][0]["new_eur"] == 30
+    assert client.get("/api/data").get_json()["budgets"] == {}
+    done = result(call(client, token, "set_budgets", dry_run=False,
+                       budgets=[{"category": "🎮 Jeux vidéo", "monthly_eur": 30}]))["structuredContent"]
+    assert done["total_monthly_budget_eur"] == 30
+    assert client.get("/api/data").get_json()["budgets"] == {"🎮 Jeux vidéo": 3000}
+    st = result(call(client, token, "get_budgets", month="2026-02"))["structuredContent"]
+    assert st["budgets"][0]["category"] == "🎮 Jeux vidéo" and st["budgets"][0]["budget_eur"] == 30
+    assert st["budgets"][0]["state"] in ("on_track", "ahead_of_pace", "over_budget")
+    assert result(call(client, token, "set_budgets", budgets=[{"category": "jeux video"}]))["isError"]
+
+    # depuis l'appli
+    r = client.post("/api/budgets", json={"budgets": {"🎮 Jeux vidéo": None, "❓ Divers": 5000}})
+    assert r.status_code == 200 and r.get_json()["budgets"] == {"❓ Divers": 5000}
+    assert client.post("/api/budgets", json={"budgets": {"Inexistante": 100}}).status_code == 400
+    assert client.post("/api/budgets", json={"budgets": {"❓ Divers": -5}}).status_code == 400
+    client.post("/api/auth/logout")
+    assert client.post("/api/budgets", json={"budgets": {"❓ Divers": 100}}).status_code == 401
+
+
+def test_budget_pace():
+    from datetime import date
+
+    from services.budget_service import pace
+
+    assert pace(30000, 31000, date(2026, 12, 8), "2026-12")["state"] == "over_budget"
+    assert pace(31000, 20000, date(2026, 12, 8), "2026-12")["state"] == "ahead_of_pace"  # attendu 80 €
+    assert pace(31000, 8000, date(2026, 12, 8), "2026-12")["state"] == "on_track"
+    assert pace(31000, 8000, date(2026, 12, 8), "2026-11")["expected_by_today_cents"] == 31000

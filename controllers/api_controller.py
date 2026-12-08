@@ -20,7 +20,7 @@ from flask import Blueprint, Response, jsonify, request
 import parser as tx
 from db.connection import get_db
 from db.repository import Repository, RowError, row_to_record
-from services import categorize_service
+from services import budget_service, categorize_service
 from services.auth_service import AuthService
 from services.credentials_service import TRCredentials
 from services.security_service import SecurityService
@@ -268,6 +268,7 @@ def data():
         "transactions": [{k: rec[k] for k in keep} for rec in records],
         "categories": list(tx.load_categories_json().get("categories", {}).keys()),
         "fixed": r.get_kv(FIXED_KEY) or {"merchants": {}},
+        "budgets": budget_service.get(r),
         "tr": {"balance": r.tr_balance(), "last_sync_at": last_sync.get("last_sync_at")},
         "accounts": [{"code": c, "label": labels[c], "balance_cents": next(
             (x["balance_cents"] for x in reversed(records) if x["account"] == c and x["balance_cents"] is not None), None)}
@@ -296,6 +297,21 @@ def set_fixed():
         data["merchants"][merchant] = fixed
     r.set_kv(FIXED_KEY, data)
     return jsonify({"ok": True, "fixed": data})
+
+
+@api_bp.route("/budgets", methods=["POST"])
+@require_login
+def set_budgets():
+    """Budgets mensuels. Body : {"budgets": {"catégorie": centimes | null}} (null = retirer)."""
+    body = request.get_json(silent=True) or {}
+    changes = body.get("budgets")
+    if not isinstance(changes, dict) or not changes:
+        return jsonify({"error": "budgets requis"}), 400
+    try:
+        budgets = budget_service.update(repo(), changes)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"ok": True, "budgets": budgets})
 
 
 @api_bp.route("/imports")

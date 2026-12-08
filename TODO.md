@@ -108,7 +108,9 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 - [ ] « Divers » n'est plus le défaut : non classé = vide
 - [ ] Règles regex (`SUMUP *`, `PAY*`, `MOLLIE *`) + regroupement des variantes de marchands
 - [ ] Revoir les catégories (High-Tech vs Gadgets…) + note libre par transaction
-- [ ] Table `categories` + budgets mensuels
+- [x] Budgets mensuels par catégorie (kv `budgets`, `services/budget_service.py`) : carte « Budgets du mois » sur l'accueil
+      (rythme au jour J, dépassé / en avance), écran + → Budgets (pré-rempli avec les moyennes), outils MCP
+      `get_budgets` / `set_budgets` (Claude propose, je valide)
 - [ ] Page **« Qualité »** : doublons probables, soldes incohérents, trous de synchro, montants inhabituels
 - [x] Vue mobile (cartes au lieu du tableau)
 - [x] Paiements refusés / interrompus (« Abgelehnt », « Abgebrochen ») passés en `annulee` automatiquement

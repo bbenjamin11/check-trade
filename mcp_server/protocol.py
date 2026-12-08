@@ -23,6 +23,8 @@ INSTRUCTIONS = (
     "dry_run=true to show the effect and only after the user confirms call it again with dry_run=false. "
     "To import a statement: read all its lines and both balances, call `import_transactions` with dry_run=true, "
     "show the result, and import with dry_run=false only after the user confirms. "
+    "For advice and budgets: `get_budgets` shows budget vs spending; propose monthly budgets from the 6-month "
+    "averages and the user's goals, show them with `set_budgets` dry_run=true, save after confirmation. "
     "Answer the user in French."
 )
 CALLS_PER_HOUR = 600

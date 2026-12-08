@@ -315,6 +315,7 @@ async function loadData() {
   S.fixedManual = (d.fixed && d.fixed.merchants) || {};
   S.tr = d.tr || {};
   S.accounts = d.accounts || [];
+  S.budgets = d.budgets || {};
   S.version = d.version || "";
   S.today = new Date();
   computeFixed();
@@ -495,6 +496,7 @@ function renderHome() {
           </button>`).join("") : `<span class="sub">Rien ne dépasse tes habitudes pour l'instant.</span>`}
       </div>
       ${nDiv ? `<button class="banner" data-go="todo">${svg("todo")}<span style="flex:1"><b>${nDiv} dépense${nDiv > 1 ? "s" : ""}</b> sans catégorie · ${eur(divAmt)}</span><b>Classer</b></button>` : ""}
+      ${budgetCard()}
       ${fixedCard(true)}
     </div></div>`;
 }
@@ -701,6 +703,68 @@ function monthGridCard() {
   </div>`;
 }
 
+// ── Budgets mensuels par catégorie ────────────────────────────────────────
+function budgetState(b, spent, expected) {
+  if (spent > b) return { cls: "over", color: "var(--up)", bar: "#EA580C", label: "dépassé" };
+  if (spent > expected * 1.1 && spent - expected >= 1000) return { cls: "ahead", color: "#B45309", bar: "#F59E0B", label: "en avance sur le rythme" };
+  return { cls: "ok", color: "#15803D", bar: "#22C55E", label: "dans le rythme" };
+}
+function budgetCard() {
+  const M = curKey(), d = curDay(), days = daysIn(M), cur = spendBy([M]);
+  const cats = Object.keys(S.budgets);
+  if (!cats.length) return `<div class="card"><div class="row-between"><h2>Budgets</h2><button class="link" data-action="budgets">Définir</button></div>
+    <span class="sub" style="font-size:13px">Fixe un montant par mois pour tes catégories principales, ou demande à Claude : « propose-moi des budgets d'après mes moyennes ».</span></div>`;
+  const rows = cats.map((c) => { const b = S.budgets[c], sp = cur.get(c) || 0, ex = Math.round(b * d / days); return { c, b, sp, ex, st: budgetState(b, sp, ex) }; })
+    .sort((x, y) => y.sp / y.b - x.sp / x.b);
+  const tb = sum(rows.map((x) => x.b)), ts = sum(rows.map((x) => x.sp)), te = Math.round(tb * d / days);
+  const nOver = rows.filter((x) => x.st.cls === "over").length, nAhead = rows.filter((x) => x.st.cls === "ahead").length;
+  const bar = (sp, b, ex, color) => `<div class="bar" style="width:100%"><i style="width:${Math.min(100, sp / b * 100)}%;background:${color}"></i>
+      <span style="position:absolute;left:${Math.min(100, ex / b * 100)}%;top:-3px;width:2px;height:14px;background:var(--ink);opacity:.55"></span></div>`;
+  return `<div class="card">
+    <div class="row-between"><h2>Budgets du mois</h2><button class="link" data-action="budgets">Modifier</button></div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div class="row-between" style="font-size:14px"><span><b class="num">${eur(ts)}</b> <span class="sub">sur ${eur(tb)}</span></span>
+        <span class="sub" style="font-size:12px">${nOver ? `<b style="color:var(--up)">${nOver} dépassé${nOver > 1 ? "s" : ""}</b>` : nAhead ? `<b style="color:#B45309">${nAhead} en avance</b>` : "tout est dans le rythme"}</span></div>
+      ${bar(ts, tb, te, budgetState(tb, ts, te).bar)}
+    </div>
+    ${rows.map((x) => `<button class="rise" data-cat="${esc(x.c)}" data-month="${M}">
+      <div class="row-between" style="width:100%;font-size:14px;gap:8px;align-items:flex-start"><span style="font-weight:500">${esc(x.c)}</span><span class="num" style="white-space:nowrap"><b>${eur(x.sp)}</b> <span class="sub">/ ${eur(x.b)}</span></span></div>
+      ${bar(x.sp, x.b, x.ex, x.st.bar)}
+      <span class="sub" style="font-size:12px"><span style="color:${x.st.color};font-weight:600">${x.st.label}</span> · ${x.b - x.sp >= 0 ? `reste ${eur(x.b - x.sp)}` : `${eur(x.sp - x.b)} de trop`} · prévu au ${d} : ${eur(x.ex)}</span>
+    </button>`).join("")}
+    <span class="sub" style="font-size:12px">Le trait marque où tu devrais en être aujourd'hui à rythme régulier.</span>
+  </div>`;
+}
+function budgetSheet() {
+  const last6 = prevMonths(6), avg = avgMaps(last6.map((m) => spendBy([m]))), last = spendBy([shiftMonth(curKey(), -1)]);
+  const cats = S.categories.filter((c) => c !== INTERNAL_CAT).sort((a, b) => (avg.get(b) || 0) - (avg.get(a) || 0));
+  const round10 = (c) => Math.ceil(c / 1000) * 10;
+  openSheet("Budgets mensuels", `<form id="bud-form" style="display:flex;flex-direction:column;gap:10px">
+    <span class="sub" style="font-size:13px">Montant par mois, en euros. Vide = pas de budget. Repères : moyenne des 6 derniers mois et mois dernier.</span>
+    <button type="button" class="btn" id="bud-suggest">Pré-remplir avec mes moyennes (arrondies)</button>
+    ${cats.map((c, i) => `<label style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">
+      <span style="flex:1;min-width:0"><span style="font-weight:500">${esc(c)}</span><br><small class="sub">moy. ${eur(avg.get(c) || 0)} · mois dernier ${eur(last.get(c) || 0)}</small></span>
+      <input type="number" inputmode="decimal" min="1" step="1" data-budcat="${i}" data-suggest="${round10(avg.get(c) || 0)}" value="${S.budgets[c] ? Math.round(S.budgets[c] / 100) : ""}" placeholder="—" aria-label="Budget ${esc(c)}" style="width:96px;min-height:44px;border:1px solid #D1D5DB;border-radius:12px;padding:0 10px;text-align:right">
+    </label>`).join("")}
+    <button class="btn primary block" type="submit">Enregistrer</button>
+  </form>`, { back: null });
+  $("bud-suggest").addEventListener("click", () => {
+    document.querySelectorAll("[data-budcat]").forEach((el) => { if (!el.value && +el.dataset.suggest > 0) el.value = el.dataset.suggest; });
+  });
+  $("bud-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const changes = {};
+    document.querySelectorAll("[data-budcat]").forEach((el) => {
+      const c = cats[+el.dataset.budcat], v = el.value.trim() ? Math.round(parseFloat(el.value.replace(",", ".")) * 100) : null;
+      if (v !== null && !(v > 0)) return;
+      if ((S.budgets[c] || null) !== v) changes[c] = v;
+    });
+    if (!Object.keys(changes).length) return closeSheet();
+    try { const d = await api("/api/budgets", { json: { budgets: changes } }); S.budgets = d.budgets; closeSheet(); renderAll(); toast("✓ Budgets enregistrés"); }
+    catch (err) { toast("❌ " + err.message); }
+  });
+}
+
 function fixedCard(compact) {
   const M = curKey();
   const list = S.fixed || [];
@@ -865,6 +929,7 @@ function addSheet() {
     <button class="menuitem" data-action="pdf"><span class="ico" style="background:#FFEDD5;color:#C2410C">${svg("pdf")}</span><span><b>Importer un relevé PDF</b><small>Trade Republic · les doublons sont ignorés</small></span></button>
     <button class="menuitem" data-action="manual"><span class="ico" style="background:#DCFCE7;color:#15803D">${svg("pen")}</span><span><b>Saisir une opération</b><small>Espèces, oubli, autre banque</small></span></button>
     ${matchMedia("(display-mode: standalone)").matches ? "" : `<a class="menuitem" href="/installer"><span class="ico" style="background:#E0E7FF;color:#3730A3">${svg("phone")}</span><span><b>Installer l'appli</b><small>Icône sur l'écran d'accueil, plein écran</small></span></a>`}
+    <button class="menuitem" data-action="budgets"><span class="ico" style="background:#FEF3C7;color:#B45309">${svg("chart")}</span><span><b>Budgets</b><small>Un montant par mois pour chaque catégorie</small></span></button>
     <button class="menuitem" data-action="ia"><span class="ico" style="background:#F3E8FF;color:#7E22CE">${svg("spark")}</span><span><b>Connexions IA</b><small>Claude classe, analyse et importe tes relevés Belfius</small></span></button>
     <a class="menuitem" href="/api/export.csv"><span class="ico" style="background:var(--soft);color:#374151">${svg("down")}</span><span><b>Exporter en CSV</b><small>Toutes les opérations, ouvrable dans Excel</small></span></a>
     <button class="menuitem" data-action="dedupe"><span class="ico" style="background:var(--soft);color:#374151">${svg("broom")}</span><span><b>Nettoyer les doublons</b><small>Supprime les opérations en double</small></span></button>
@@ -1127,6 +1192,7 @@ document.addEventListener("click", (e) => {
     if (a === "manual") return manualSheet();
     if (a === "dedupe") { closeSheet(); return dedupe(); }
     if (a === "ia") return iaSheet();
+    if (a === "budgets") return budgetSheet();
     if (a === "logout") return logout();
   }
   if (ds.iarevoke) return iaRevoke(+ds.iarevoke);

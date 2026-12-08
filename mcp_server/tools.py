@@ -670,3 +670,122 @@ def import_transactions(conn, args, ctx):
                          "The user can undo it in the app: + menu → Connexions IA.")
     payload["_audit"] = f"import #{import_id} {args['statement_label']} : {len(new)} ligne(s), {len(skipped)} doublon(s)"
     return payload
+
+
+# ------------------------------------------------------------------ budgets mensuels par catégorie
+
+def shift_month(month: str, delta: int) -> str:
+    y, m = map(int, month.split("-"))
+    i = y * 12 + (m - 1) + delta
+    return f"{i // 12:04d}-{i % 12 + 1:02d}"
+
+
+def spend_by_month_category(recs) -> dict[tuple[str, str], int]:
+    out: dict[tuple[str, str], int] = defaultdict(int)
+    for r in recs:
+        if is_spend(r):
+            out[(r["month"], r["category"])] += -r["amount_cents"]
+    return out
+
+
+def budget_context(conn, month: str):
+    recs = records(conn)
+    by = spend_by_month_category(recs)
+    last6 = [shift_month(month, -i) for i in range(1, 7)]
+    have = {r["month"] for r in recs}
+    used = [m for m in last6 if m in have] or last6
+    avg = lambda c: round(sum(by.get((m, c), 0) for m in used) / len(used))  # noqa: E731
+    return by, avg, len(used)
+
+
+@tool("get_budgets", "Budgets status",
+      "Monthly budget per category: budget, spent this month, expected spending by today at a steady pace, remaining, "
+      "state (on_track / ahead_of_pace / over_budget), average of the last 6 months and last month. Also lists "
+      "categories WITHOUT a budget with their 6-month average, to help propose budgets. "
+      "Example: get_budgets {} or get_budgets {\"month\": \"2026-11\"}",
+      {"properties": {"month": {"type": "string", "maxLength": 7, "description": "YYYY-MM, default current month."}}})
+def get_budgets(conn, args, ctx):
+    from services import budget_service
+
+    today = date.today()
+    month = args.get("month") or today.strftime("%Y-%m")
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise ToolError("month must be YYYY-MM")
+    budgets = budget_service.get(Repository(conn))
+    by, avg, n = budget_context(conn, month)
+    rows = []
+    for c, b in sorted(budgets.items(), key=lambda kv: -kv[1]):
+        spent = by.get((month, c), 0)
+        p = budget_service.pace(b, spent, today, month)
+        rows.append({"category": c, "budget_eur": eur(b), "spent_eur": eur(spent),
+                     "expected_by_today_eur": eur(p["expected_by_today_cents"]), "remaining_eur": eur(p["remaining_cents"]),
+                     "state": p["state"], "avg_last_6_months_eur": eur(avg(c)),
+                     "last_month_eur": eur(by.get((shift_month(month, -1), c), 0))})
+    without = sorted(({"category": c, "avg_last_6_months_eur": eur(avg(c)),
+                       "last_month_eur": eur(by.get((shift_month(month, -1), c), 0))}
+                      for c in categories() if c not in budgets and c not in (INTERNAL_CAT,) and avg(c) > 0),
+                     key=lambda x: -x["avg_last_6_months_eur"])
+    tb = sum(budgets.values())
+    ts = sum(by.get((month, c), 0) for c in budgets)
+    return {"month": month, "day": budget_service.pace(1, 0, today, month)["day"],
+            "budgets": rows, "total": {"budget_eur": eur(tb), "spent_in_budgeted_categories_eur": eur(ts)},
+            "spent_without_budget_eur": eur(sum(v for (m, c), v in by.items() if m == month and c not in budgets)),
+            "categories_without_budget": without, "average_based_on_months": n,
+            "note": "Pace is linear over the month; fixed expenses paid early in the month look 'ahead_of_pace'."}
+
+
+@tool("set_budgets", "Set monthly budgets",
+      "Set or remove monthly budgets per category (amount in EUR per month; remove=true deletes the budget). "
+      "dry_run=true (default) shows the proposal next to the 6-month average and last month without saving: present "
+      "it to the user, then call again with dry_run=false once they agree. Base proposals on get_budgets "
+      "(averages), the user's goals and fixed expenses. Example: set_budgets {\"budgets\": [{\"category\": \"courses\", "
+      "\"monthly_eur\": 450}], \"dry_run\": true}", {
+          "required": ["budgets"],
+          "properties": {
+              "budgets": {"type": "array", "minItems": 1, "maxItems": 40, "items": {
+                  "type": "object", "additionalProperties": False, "required": ["category"],
+                  "properties": {"category": {"type": "string", "maxLength": 80},
+                                 "monthly_eur": {"type": "number", "minimum": 1, "maximum": 1000000},
+                                 "remove": {"type": "boolean", "default": False}}}},
+              "dry_run": {"type": "boolean", "default": True},
+          }},
+      writes=True)
+def set_budgets(conn, args, ctx):
+    from services import budget_service
+
+    repo = Repository(conn)
+    current = budget_service.get(repo)
+    month = date.today().strftime("%Y-%m")
+    by, avg, _ = budget_context(conn, month)
+    changes: dict[str, int | None] = {}
+    lines = []
+    for b in args["budgets"]:
+        cat = resolve_category(b["category"])
+        if cat == INTERNAL_CAT:
+            raise ToolError(f"{cat} is not counted as spending: no budget")
+        if b["remove"]:
+            new = None
+        elif b.get("monthly_eur") is None:
+            raise ToolError(f"{cat}: give monthly_eur or remove=true")
+        else:
+            new = round(b["monthly_eur"] * 100)
+        changes[cat] = new
+        lines.append({"category": cat, "previous_eur": eur(current[cat]) if cat in current else None,
+                      "new_eur": eur(new) if new is not None else None,
+                      "avg_last_6_months_eur": eur(avg(cat)),
+                      "last_month_eur": eur(by.get((shift_month(month, -1), cat), 0)),
+                      "spent_this_month_eur": eur(by.get((month, cat), 0))})
+    after = {**current, **{c: v for c, v in changes.items() if v is not None}}
+    for c, v in changes.items():
+        if v is None:
+            after.pop(c, None)
+    payload = {"dry_run": args["dry_run"], "changes": lines, "total_monthly_budget_eur": eur(sum(after.values()))}
+    if args["dry_run"]:
+        payload["next_step"] = "Show this to the user; if they agree, call again with dry_run=false."
+        return payload
+    try:
+        budget_service.update(repo, changes)
+    except ValueError as e:
+        raise ToolError(str(e)) from None
+    payload["_audit"] = "; ".join(f"{c} → {eur(v) if v is not None else 'retiré'}" for c, v in changes.items())
+    return payload

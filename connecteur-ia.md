@@ -50,6 +50,7 @@ centimes en base. Code : `mcp_server/tools.py`.
 | `compare_periods` | période A vs B par catégorie (statut `down` / `stable` / `watch` / `rising_fast` / `new`) et par marchand |
 | `get_monthly_trend` | série mensuelle (12 mois par défaut) d'une catégorie ou d'un marchand |
 | `get_top_merchants` | marchands les plus coûteux d'une période, avec nombre de passages |
+| `get_budgets` | budget vs dépensé du mois, rythme attendu au jour J, état, moyennes ; catégories sans budget avec leur moyenne (pour proposer) |
 | `get_merchant_details` | un marchand : catégorie, règle, total, historique mensuel, dernières opérations |
 
 ### Écriture (classement)
@@ -59,6 +60,7 @@ centimes en base. Code : `mcp_server/tools.py`.
 | `set_merchant_categories` | jusqu'à 50 règles marchand → catégorie, puis reclassement | `dry_run: true` par défaut : renvoie le nombre de lignes qui changeraient et leurs catégories actuelles ; Claude montre, je valide, il rappelle avec `dry_run: false`. Catégorie inconnue → erreur avec la liste valide (pas de création) |
 | `set_transaction_status` | `active` / `annulee` / `interne` sur une ligne | — |
 | `set_fixed_expense` | marchand compté (ou non) en dépense fixe, ou retour à la détection auto | — |
+| `set_budgets` | budgets mensuels par catégorie (montant ou retrait) | `dry_run: true` par défaut : montre la proposition à côté de la moyenne 6 mois et du mois dernier |
 | `import_transactions` | importe les lignes d'un relevé (Belfius PDF joint dans la conversation) sur le compte `belfius` | `dry_run: true` par défaut ; **refusé si solde initial + lignes ≠ solde final** au centime ; doublons (même compte, date, montant) ignorés ; avertissement si le solde initial ne suit pas le dernier solde connu ; catégorie proposée → règle seulement pour un marchand encore non classé ; `internal: true` pour les virements entre mes comptes. Annulable en bloc dans l'appli |
 
 Pas d'outil de suppression, rien qui touche à Trade Republic (la synchro reste dans
