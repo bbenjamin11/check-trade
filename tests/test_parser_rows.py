@@ -1,9 +1,13 @@
 from parser import (
     STATUS_CANCELLED,
     build_manual_transaction_row,
+    categorize,
     dedupe_rows,
     detect_and_flag_cancellations,
+    flag_failed_payments,
+    is_failed_payment,
     eur_to_cents,
+    normalize_merchant,
     merge_rows,
     parse_row_date,
     read_csv_text,
@@ -58,6 +62,39 @@ def test_cancellation_pair():
     c = ["3 Mar 2026", "Refund", "€20,00", "", "", "REFUND", "Card refund Omlet", "", "", ""]
     rows, n = detect_and_flag_cancellations([d, c])
     assert n == 1 and rows[0][9] == rows[1][9] == STATUS_CANCELLED
+
+
+def test_failed_payment_detection():
+    assert is_failed_payment("Omlet Abgelehnt")
+    assert is_failed_payment("Amazon Pay Abgelehnt")
+    assert is_failed_payment("Amazon Abgebrochen")
+    assert is_failed_payment("Shop Declined")
+    assert not is_failed_payment("Omlet")
+    assert not is_failed_payment("Abgelehnt Bistro")  # statut seulement en fin de libellé
+    assert normalize_merchant("Omlet Abgelehnt") == normalize_merchant("Omlet")
+
+
+def test_flag_failed_payments_is_sticky_and_skips_credits():
+    refused = ["7 Mar 2026", "Card payment", "", "€1519,40", "", "Omlet Abgelehnt", "", "", "", ""]
+    paid = ["7 Mar 2026", "Card payment", "", "€1519,40", "", "Omlet", "", "", "", ""]
+    kept = ["1 Feb 2026", "Card payment", "", "€10,00", "", "Shop Abgelehnt", "", "", "", "active"]
+    credit = ["2 Feb 2026", "Deposit", "€10,00", "", "", "X Abgelehnt", "", "", "", ""]
+    rows, n = flag_failed_payments([refused, paid, kept, credit])
+    assert n == 1
+    assert [r[9] for r in rows] == [STATUS_CANCELLED, "", "active", ""]
+
+
+def test_exact_merchant_rule_wins_over_longer_fuzzy_rule():
+    rules = {"SumUp": "🏋️ Sport / Loisirs", "SumUp  *sprl benetti a": "💐 Fleurs / Cadeaux",
+             "LA": "🍕 Resto / Bar / Café", "LA PETITE GAYOLE": "✈️ Vacances / Hébergement"}
+    assert categorize("SumUp", "SumUp *SHCMSM", "Card payment", rules) == "🏋️ Sport / Loisirs"
+    assert categorize("SumUp  *sprl benetti a", "x", "Card payment", rules) == "💐 Fleurs / Cadeaux"
+    assert categorize("LA", "LA THIERACHE", "Card payment", rules) == "🍕 Resto / Bar / Café"
+
+
+def test_short_merchant_does_not_borrow_a_longer_rule():
+    rules = {"LA CHAPELLE": "🍕 Resto / Bar / Café"}
+    assert categorize("LA", "LA THIERACHE", "Card payment", rules) != "🍕 Resto / Bar / Café"
 
 
 def test_csv_roundtrip_and_old_header():

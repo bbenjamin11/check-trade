@@ -37,7 +37,8 @@ def apply(repo: Repository, updates: list[tuple[str, str]], source: str = "manua
 
 
 def refresh(repo: Repository) -> int:
-    """Règles actuelles + paires annulées (par compte ; un statut posé reste). Renvoie les lignes modifiées."""
+    """Règles actuelles + paiements refusés + paires annulées (par compte ; un statut posé reste).
+    Renvoie les lignes modifiées."""
     rules = repo.merchant_rules()
     n = 0
     for acc in repo.account_codes():
@@ -45,6 +46,7 @@ def refresh(repo: Repository) -> int:
         if not rows:
             continue
         rows = tx.recategorize_rows(rows, user_known_merchants=rules)
+        rows, _ = tx.flag_failed_payments(rows)
         rows, _ = tx.detect_and_flag_cancellations(rows)
         n += repo.save_rows(rows, source="recategorize", account=acc)["updated"]
     return n
