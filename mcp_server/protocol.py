@@ -15,11 +15,14 @@ SERVER_INFO = {"name": "check-trade", "title": "Check Trade (dépenses perso)", 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 INSTRUCTIONS = (
     "Personal spending data of ONE person (Belgium, amounts in EUR, French category names with emoji). "
-    "Source: Trade Republic card/bank transactions synced into a SQLite database. Start with `get_overview`. "
+    "Sources: Trade Republic transactions (synced) and Belfius bank statements (account 'belfius', imported from PDF "
+    "statements the user attaches, with `import_transactions`). Start with `get_overview`. "
     "Expenses exclude cancelled/internal transactions and the internal-transfer category, exactly like the app. "
     "To help classify: call `list_uncategorized`, propose a category for each merchant (use exact names from "
     "`list_categories`), ask the user when a merchant is ambiguous, then call `set_merchant_categories` with "
     "dry_run=true to show the effect and only after the user confirms call it again with dry_run=false. "
+    "To import a statement: read all its lines and both balances, call `import_transactions` with dry_run=true, "
+    "show the result, and import with dry_run=false only after the user confirms. "
     "Answer the user in French."
 )
 CALLS_PER_HOUR = 600

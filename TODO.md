@@ -139,7 +139,9 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 - [x] `mcp_audit` (chaque appel) + règles marquées `source = 'mcp'`
 - [x] Bouton + → Connexions IA (adresse à copier, connexions, activité, retirer)
 - [x] Tests `tests/test_mcp.py`
-- [ ] `import_transactions` (relevés Belfius lus par Claude), classement d'une seule ligne
+- [x] `import_transactions` (relevés Belfius lus par Claude, contrôle des soldes, doublons ignorés)
+- [x] Annuler un import depuis l'appli (+ → Connexions IA)
+- [ ] Classement d'une seule ligne (sans règle)
 - [ ] « Annuler les classements MCP du jour »
 - [ ] *(moi)* Ajouter le connecteur dans claude.ai + Claude Code ; première session de classement
 
@@ -158,11 +160,12 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 ([analyse-depenses.md](analyse-depenses.md) §6, [connecteur-ia.md](connecteur-ia.md) §4 bis)
 Belfius = **PDF uniquement** (pas d'export CSV).
 
-- [ ] Compte `belfius` (migration) + colonne compte dans l'interface
-- [ ] Import par Claude via MCP (`import_transactions`, contrôle du solde final) — voie recommandée
+- [x] Compte `belfius` (migration 3, `import_id` pour annuler un import) ; solde Belfius sur l'accueil, type « Belfius » sur chaque ligne
+- [ ] Filtre par compte dans Dépenses
+- [x] Import par Claude via MCP (`import_transactions`, contrôle du solde final) — voie recommandée
 - [ ] *(moi)* Fournir un ou deux relevés PDF Belfius pour le premier import
 - [ ] Parseur PDF Belfius dans l'appli — seulement si l'import devient régulier
-- [ ] Détection des virements Belfius ↔ TR → `interne`
+- [ ] Détection automatique des virements Belfius ↔ TR → `interne` (pour l'instant : Claude les marque `internal` à l'import)
 - [ ] Catégories « charges fixes » (prêts, énergie, assurances, télécom)
 - [ ] Table `recurring` + détection automatique + confirmation
 - [ ] Lignes estimées pour les mois sans relevé (affichées à part, exclues par défaut)

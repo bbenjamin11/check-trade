@@ -57,7 +57,7 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
 | 🔜 | **PWA + `/installer`** | icône sur l'écran d'accueil Android — [application-smartphone.md](application-smartphone.md) |
 | 🔜 | **Notifications push** | synchro TR trop ancienne, déploiement réussi, serveur démarré, 3 connexions ratées |
 | ✅ | **Connecteur IA (MCP)** | fouiller les données depuis Claude, aide au classement (`/mcp`) — [connecteur-ia.md](connecteur-ia.md) |
-| 🔜 | **Compte Belfius** | relevés PDF (Belfius n'exporte pas en CSV) lus par un parseur ou par Claude via MCP + récurrents extrapolés |
+| ✅ | **Compte Belfius** | relevés PDF (Belfius n'exporte pas en CSV) lus par Claude et importés via MCP (`import_transactions`, soldes contrôlés) ; récurrents extrapolés 🔜 |
 
 ---
 

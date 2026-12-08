@@ -198,3 +198,55 @@ def test_mcp_can_be_disabled(client, owner, monkeypatch):
     monkeypatch.setenv("MCP_ENABLED", "0")
     assert client.post("/mcp", json={}).status_code == 404
     assert client.get("/.well-known/oauth-authorization-server").status_code == 404
+
+
+def test_import_belfius_statement(client, owner):
+    token = connect_claude(client)
+    stmt = {
+        "statement_label": "Belfius 2026-03",
+        "opening_balance_eur": 1000.0,
+        "closing_balance_eur": 2865.5,
+        "transactions": [
+            {"date": "2026-03-02", "amount_eur": -54.2, "description": "Boutique Zorglub",
+             "details": "ACHAT BANCONTACT ZORGLUB", "category": "jeux video"},
+            {"date": "2026-03-05", "amount_eur": 2500.0, "description": "Employeur SA", "details": "SALAIRE MARS"},
+            {"date": "2026-03-10", "amount_eur": -500.0, "description": "Benjamin Trade Republic", "internal": True},
+            {"date": "2026-03-12", "amount_eur": -80.3, "description": "Engie Electrabel"},
+        ],
+    }
+    # solde faux → refusé, rien d'importé
+    bad = result(call(client, token, "import_transactions", **{**stmt, "closing_balance_eur": 2800.0}))
+    assert bad["isError"] and "balance check failed" in bad["content"][0]["text"]
+
+    dry = result(call(client, token, "import_transactions", **stmt))["structuredContent"]
+    assert dry["dry_run"] and dry["to_import"] == 4 and dry["skipped_duplicates"] == 0
+    assert dry["new_merchant_rules"] == [{"merchant": "BOUTIQUE ZORGLUB", "category": "🎮 Jeux vidéo"}]
+    assert owner.conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 4  # rien écrit
+
+    done = result(call(client, token, "import_transactions", dry_run=False, **stmt))["structuredContent"]
+    assert done["import_id"] and done["to_import"] == 4
+    rows = owner.conn.execute("SELECT * FROM v_transactions WHERE account = 'belfius' ORDER BY date").fetchall()
+    assert [r["amount_cents"] for r in rows] == [-5420, 250000, -50000, -8030]
+    assert rows[-1]["balance_cents"] == 286550 and rows[0]["note"] == "ACHAT BANCONTACT ZORGLUB"
+    assert rows[0]["category"] == "🎮 Jeux vidéo" and rows[2]["status"] == "interne"
+
+    # réimport du même relevé : tout est ignoré
+    again = result(call(client, token, "import_transactions", dry_run=False, **stmt))["structuredContent"]
+    assert again["to_import"] == 0 and again["skipped_duplicates"] == 4
+
+    # visible dans l'appli et les outils, statut modifiable sur le bon compte
+    data = client.get("/api/data").get_json()
+    assert {a["code"] for a in data["accounts"]} == {"tr", "belfius"}
+    assert any(t["account"] == "belfius" for t in data["transactions"])
+    s = result(call(client, token, "search_transactions", text="engie"))["structuredContent"]
+    assert s["total"] == 1 and s["transactions"][0]["account"] == "belfius"
+    tid = s["transactions"][0]["id"]
+    assert client.post("/api/transaction/status", json={"id": tid, "status": "annulee"}).status_code == 200
+    assert owner.conn.execute("SELECT status FROM transactions WHERE id = ?", (tid,)).fetchone()[0] == "annulee"
+
+    # annulation de l'import depuis l'appli
+    imps = client.get("/api/imports").get_json()["imports"]
+    assert imps[0]["id"] == done["import_id"] and imps[0]["rows_left"] == 4
+    assert client.post(f"/api/imports/{done['import_id']}/undo").json["deleted"] == 4
+    assert client.post(f"/api/imports/{done['import_id']}/undo").status_code == 404
+    assert owner.conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 4

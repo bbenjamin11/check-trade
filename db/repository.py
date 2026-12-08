@@ -83,6 +83,21 @@ class Repository:
             raise KeyError(f"compte inconnu : {code}")
         return row["id"]
 
+    def accounts(self) -> list[dict]:
+        """Comptes qui ont au moins une opération (TR toujours en premier)."""
+        return [dict(r) for r in self.conn.execute(
+            """SELECT a.code, a.label, COUNT(t.id) AS n FROM accounts a
+               JOIN transactions t ON t.account_id = a.id GROUP BY a.id ORDER BY a.id""")]
+
+    def account_of(self, tx_id: int) -> str | None:
+        row = self.conn.execute(
+            "SELECT a.code FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = ?",
+            (tx_id,)).fetchone()
+        return row["code"] if row else None
+
+    def account_codes(self) -> list[str]:
+        return [a["code"] for a in self.accounts()] or [DEFAULT_ACCOUNT]
+
     # ---- transactions
 
     def load_rows(self, account: str = DEFAULT_ACCOUNT) -> list[list[str]]:
@@ -176,6 +191,42 @@ class Repository:
                 "SET value = excluded.value, updated_at = datetime('now')",
                 (key, json.dumps(value, ensure_ascii=False)),
             )
+
+    # ---- import par lot (relevé lu par Claude), annulable en bloc
+
+    def import_records(self, account: str, records: list[dict], *, source: str, detail: str = "",
+                       skipped: int = 0) -> int:
+        """Insère des opérations nouvelles d'un relevé (date ISO, amount_cents, balance_cents,
+        description, type, status, note) en une transaction. Renvoie l'id de l'import."""
+        acc = self.account_id(account)
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO imports (source, rows_added, rows_skipped, detail, account_id) VALUES (?, ?, ?, ?, ?)",
+                (source, len(records), skipped, detail, acc))
+            import_id = cur.lastrowid
+            self.conn.executemany(
+                """INSERT INTO transactions (account_id, source, import_id, date, type, amount_cents,
+                   balance_cents, description, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [(acc, source, import_id, r["date"], r.get("type", ""), r["amount_cents"], r.get("balance_cents"),
+                  r["description"], r.get("status", ""), r.get("note", "")) for r in records])
+        return import_id
+
+    def list_imports(self, limit: int = 10) -> list[dict]:
+        return [dict(r) for r in self.conn.execute(
+            """SELECT i.id, i.source, i.at, i.rows_added, i.rows_skipped, i.detail, i.undone_at, a.label AS account,
+                      (SELECT COUNT(*) FROM transactions t WHERE t.import_id = i.id) AS rows_left
+               FROM imports i LEFT JOIN accounts a ON a.id = i.account_id
+               WHERE i.account_id IS NOT NULL ORDER BY i.id DESC LIMIT ?""", (limit,))]
+
+    def undo_import(self, import_id: int) -> int | None:
+        """Supprime les lignes d'un import par lot. None si l'import n'existe pas ou est déjà annulé."""
+        row = self.conn.execute("SELECT undone_at, account_id FROM imports WHERE id = ?", (import_id,)).fetchone()
+        if row is None or row["undone_at"] or row["account_id"] is None:
+            return None
+        with self.conn:
+            n = self.conn.execute("DELETE FROM transactions WHERE import_id = ?", (import_id,)).rowcount
+            self.conn.execute("UPDATE imports SET undone_at = datetime('now') WHERE id = ?", (import_id,))
+        return n
 
     # ---- historique des imports
 

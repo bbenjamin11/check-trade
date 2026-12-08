@@ -38,15 +38,16 @@ multi-utilisateur pour une seule personne ; montants en texte (`"€1,234.56"`) 
 > **Ce qu'on accepte en passant en clair** : quelqu'un qui obtient un accès root au VPS, ou une copie
 > de son disque, lit les transactions. Acceptable ici : ni IBAN complet ni identifiant TR dans la base.
 
-## 3. Schéma (migration 1)
+## 3. Schéma (migrations 1 à 3)
 
 | Table | Rôle |
 |---|---|
-| `accounts` | comptes (`tr` = Trade Republic ; `belfius` viendra) |
-| `transactions` | une ligne par mouvement : `date`, `type`, `amount_cents`, `balance_cents`, `description`, `merchant`, `category`, `status` (`''` jamais évalué, `active` confirmée, `annulee`, `interne`), `external_id` (TR_ID, `UNIQUE` par compte), `source` (`tr_sync`, `pdf`, `manual`, `migration`), `note` |
+| `accounts` | comptes : `tr` = Trade Republic, `belfius` = Belfius (migration 3, relevés importés par Claude) |
+| `transactions` | une ligne par mouvement : `date`, `type`, `amount_cents`, `balance_cents`, `description`, `merchant`, `category`, `status` (`''` jamais évalué, `active` confirmée, `annulee`, `interne`), `external_id` (TR_ID, `UNIQUE` par compte), `source` (`tr_sync`, `pdf`, `manual`, `migration`, `mcp`), `note` (communication brute du relevé), `import_id` (migration 3 : import par lot, annulable en bloc) |
 | `merchant_rules` | **mes** règles marchand (MAJUSCULES) → catégorie, prioritaires sur `cathegorie.json` |
 | `kv` | petits états : `tr.last_sync`, `tr.balance`, `auth.username`, `auth.password_hash` |
-| `imports` | historique des imports (source, lignes ajoutées / ignorées) |
+| `imports` | historique des imports (source, lignes ajoutées / ignorées) ; migration 3 : `account_id` et `undone_at` pour les imports par lot |
+| `mcp_*` | connecteur IA (migration 2) : clients OAuth, autorisations, codes, jetons hachés, journal `mcp_audit` |
 | vues `v_transactions`, `v_expenses`, `v_monthly_by_category` | lecture directe (DB Browser, Claude, futures pages d'analyse) |
 
 Le SQL exact est dans [`db/migrations.py`](db/migrations.py).
@@ -63,7 +64,7 @@ WHERE month >= '2026-01' ORDER BY month, total_eur DESC;
 Le code métier (`parser.py`) travaille sur des **lignes** au format `COLNAMES`
 (`DATE … TR_ID, STATUS, ID`). `db/repository.py` convertit :
 
-- `load_rows()` : base → lignes (avec `ID`) ;
+- `load_rows(account)` : base → lignes (avec `ID`) d'un compte ; `categorize_service.all_records()` : tous les comptes ;
 - `save_rows(rows)` : ligne avec `ID` → mise à jour si changée ; sans `ID` → insertion (ignorée si
   son TR_ID existe) ; **aucune suppression** sauf `allow_delete=True` (nettoyage des doublons).
 

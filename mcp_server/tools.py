@@ -37,11 +37,10 @@ def norm(text: str) -> str:
 
 
 def records(conn) -> list[dict]:
-    out = []
-    for row in Repository(conn).load_rows():
-        r = row_to_record(row)
+    """Toutes les opérations, tous comptes confondus (champ `account` : tr | belfius)."""
+    out = categorize_service.all_records(Repository(conn))
+    for r in out:
         r["month"] = r["date"][:7]
-        out.append(r)
     return out
 
 
@@ -120,7 +119,7 @@ def in_period(r: dict, start: date | None, end: date | None) -> bool:
 def tx_out(r: dict) -> dict:
     return {"id": r["id"], "date": r["date"], "amount_eur": eur(r["amount_cents"]), "merchant": r["merchant"],
             "category": r["category"], "status": r["status"] or "active", "type": r["type"],
-            "description": r["description"]}
+            "description": r["description"], "account": r.get("account", "tr")}
 
 
 def freshness(conn) -> dict:
@@ -167,6 +166,7 @@ def get_overview(conn, args, ctx):
         "first_date": recs[0]["date"] if recs else None,
         "last_date": recs[-1]["date"] if recs else None,
         "trade_republic_cash_balance": balance,
+        "accounts": Repository(conn).accounts(),
         "current_month": {"month": m, "spent_to_date_eur": eur(spent),
                           "previous_month_same_day_eur": eur(prev), "difference_eur": eur(spent - prev)},
         "uncategorized": {"transactions": len(unc), "merchants": len({r["merchant"] for r in unc}),
@@ -485,13 +485,14 @@ def set_merchant_categories(conn, args, ctx):
       writes=True)
 def set_transaction_status(conn, args, ctx):
     repo = Repository(conn)
-    rows = repo.load_rows()
+    account = repo.account_of(args["transaction_id"])
+    rows = repo.load_rows(account) if account else []
     idx = tx.find_row_index(rows, row_id=str(args["transaction_id"]))
     if idx is None:
         raise ToolError(f"transaction {args['transaction_id']} not found")
     old = rows[idx][9] or "active"
     rows[idx][9] = args["status"]
-    repo.save_rows([rows[idx]], source="mcp")
+    repo.save_rows([rows[idx]], source="mcp", account=account)
     r = row_to_record(rows[idx])
     return {"transaction": tx_out(r), "previous_status": old,
             "_audit": f"#{args['transaction_id']} {old} → {args['status']}"}
@@ -515,3 +516,154 @@ def set_fixed_expense(conn, args, ctx):
         data["merchants"][m] = args["fixed"] == "yes"
     repo.set_kv(FIXED_KEY, data)
     return {"merchant": m, "fixed": args["fixed"], "_audit": f"{m} fixe={args['fixed']}"}
+
+
+# ------------------------------------------------------------------ import d'un relevé (Belfius)
+
+IMPORT_TYPE = {"belfius": "Belfius"}
+
+
+@tool("import_transactions", "Import bank statement",
+      "Import the lines of a bank statement the user attached (e.g. a Belfius PDF, which has no CSV export). "
+      "Read every line of the statement, in statement order, with the opening and closing balances printed on it. "
+      "The import is refused unless opening balance + sum of amounts = closing balance (to the cent), so a missed "
+      "or misread line is caught. Lines already in the database (same account, date and amount) are skipped, so "
+      "re-importing an overlapping statement is safe. 'description': the counterparty or merchant name, short and "
+      "clean (e.g. 'Colruyt Waterloo', 'Engie', 'Jean Dupont'), because merchants and categories are derived from it; "
+      "put the raw communication in 'details'. Set internal=true for transfers between the user's own accounts "
+      "(Belfius <-> Trade Republic, savings): they are then excluded from spending. Optional 'category' (exact name "
+      "from list_categories) creates a merchant rule when the merchant is still uncategorized. "
+      "dry_run=true (default) checks and previews without writing: show the user the totals, the balance check, the "
+      "skipped duplicates and the proposed categories, then call again with dry_run=false once they agree. "
+      "An import can be undone as a whole by the user in the app (Connexions IA). Example: import_transactions "
+      "{\"statement_label\": \"Belfius 2026-11\", \"opening_balance_eur\": 1520.30, \"closing_balance_eur\": 1312.05, "
+      "\"transactions\": [{\"date\": \"2026-11-03\", \"amount_eur\": -54.20, \"description\": \"Colruyt Waterloo\", "
+      "\"details\": \"ACHAT BANCONTACT 02/11 COLRUYT WATERLOO\", \"category\": \"Courses\"}]}", {
+          "required": ["statement_label", "opening_balance_eur", "closing_balance_eur", "transactions"],
+          "properties": {
+              "account": {"type": "string", "enum": ["belfius"], "default": "belfius"},
+              "statement_label": {"type": "string", "minLength": 1, "maxLength": 80,
+                                  "description": "Statement name/number and period, e.g. 'Belfius 2026-11 n°11'."},
+              "opening_balance_eur": {"type": "number", "minimum": -1000000, "maximum": 10000000},
+              "closing_balance_eur": {"type": "number", "minimum": -1000000, "maximum": 10000000},
+              "transactions": {"type": "array", "minItems": 1, "maxItems": 500, "items": {
+                  "type": "object", "additionalProperties": False,
+                  "required": ["date", "amount_eur", "description"],
+                  "properties": {
+                      "date": {"type": "string", "maxLength": 10, "description": "Booking date YYYY-MM-DD."},
+                      "amount_eur": {"type": "number", "minimum": -1000000, "maximum": 1000000,
+                                     "description": "Negative = money out, positive = money in."},
+                      "description": {"type": "string", "minLength": 1, "maxLength": 120},
+                      "details": {"type": "string", "maxLength": 300},
+                      "internal": {"type": "boolean", "default": False},
+                      "category": {"type": "string", "maxLength": 80},
+                  }}},
+              "dry_run": {"type": "boolean", "default": True},
+          }},
+      writes=True)
+def import_transactions(conn, args, ctx):
+    repo = Repository(conn)
+    account = args["account"]
+    type_ = IMPORT_TYPE[account]
+    opening = round(args["opening_balance_eur"] * 100)
+    closing = round(args["closing_balance_eur"] * 100)
+    lines = []
+    for i, t in enumerate(args["transactions"], start=1):
+        day = parse_day(t["date"], f"transactions[{i - 1}].date")
+        if day > date.today():
+            raise ToolError(f"line {i}: date {day} is in the future")
+        cents = round(t["amount_eur"] * 100)
+        if cents == 0:
+            raise ToolError(f"line {i}: amount is zero")
+        lines.append({"line": i, "date": day.isoformat(), "amount_cents": cents,
+                      "description": " ".join(t["description"].split()), "note": t.get("details") or "",
+                      "internal": t["internal"], "wanted": resolve_category(t["category"]) if t.get("category") else None})
+
+    total = sum(x["amount_cents"] for x in lines)
+    if opening + total != closing:
+        raise ToolError(
+            f"balance check failed: opening {eur(opening)} + lines {eur(total)} = {eur(opening + total)}, "
+            f"but closing balance is {eur(closing)} (difference {eur(closing - opening - total)}). "
+            "A line is probably missing, duplicated or has a wrong sign/amount. Nothing was imported.")
+    running = opening
+    for x in lines:
+        running += x["amount_cents"]
+        x["balance_cents"] = running
+
+    # doublons : même compte, même date, même montant (multiensemble)
+    have = Counter()
+    existing = [r for r in records(conn) if r["account"] == account]
+    for r in existing:
+        have[(r["date"], r["amount_cents"])] += 1
+    new, skipped = [], []
+    for x in lines:
+        key = (x["date"], x["amount_cents"])
+        if have[key]:
+            have[key] -= 1
+            skipped.append(x)
+        else:
+            new.append(x)
+
+    # continuité avec ce qui est déjà en base
+    warnings = []
+    before = [r for r in existing if r["date"] < lines[0]["date"] and r["balance_cents"] is not None]
+    if before and before[-1]["balance_cents"] != opening:
+        warnings.append(f"last known {account} balance before this statement is {eur(before[-1]['balance_cents'])} "
+                        f"on {before[-1]['date']}, not {eur(opening)}: a statement may be missing in between.")
+
+    # catégories : règles actuelles, puis propositions pour les marchands encore non classés
+    rules = repo.merchant_rules()
+    proposed: dict[str, str] = {}
+    for x in new:
+        x["merchant"] = tx.normalize_merchant(x["description"])
+        x["category"] = tx.categorize(x["merchant"], x["description"], type_, user_known_merchants=rules)
+        key = x["merchant"].strip().upper()
+        if x["wanted"] and x["category"] == DIVERS and key:
+            if proposed.get(key, x["wanted"]) != x["wanted"]:
+                raise ToolError(f"merchant {x['merchant']!r} gets two different categories "
+                                f"({proposed[key]} / {x['wanted']}); pick one")
+            proposed[key] = x["wanted"]
+    for x in new:
+        if x["category"] == DIVERS and x["merchant"].strip().upper() in proposed:
+            x["category"] = proposed[x["merchant"].strip().upper()]
+
+    def show(x):
+        out = {"line": x["line"], "date": x["date"], "amount_eur": eur(x["amount_cents"]),
+               "description": x["description"]}
+        if "merchant" in x:
+            out.update(merchant=x["merchant"], category=x["category"])
+        if x["internal"]:
+            out["status"] = "interne"
+        return out
+
+    payload = {
+        "dry_run": args["dry_run"], "account": account, "statement": args["statement_label"],
+        "balance_check": f"OK: {eur(opening)} + {eur(total)} = {eur(closing)}",
+        "lines_in_statement": len(lines), "to_import": len(new), "skipped_duplicates": len(skipped),
+        "money_in_eur": eur(sum(x["amount_cents"] for x in new if x["amount_cents"] > 0)),
+        "money_out_eur": eur(-sum(x["amount_cents"] for x in new if x["amount_cents"] < 0)),
+        "still_uncategorized": sum(1 for x in new if x["category"] == DIVERS and not x["internal"]),
+        "new_merchant_rules": [{"merchant": m, "category": c} for m, c in proposed.items()],
+        "warnings": warnings,
+        "lines": [show(x) for x in new][:100],
+        "skipped": [show(x) for x in skipped][:50],
+    }
+    if args["dry_run"]:
+        payload["next_step"] = ("Show this to the user (totals, balance check, duplicates, categories); "
+                                "if they agree, call again with the same arguments and dry_run=false.")
+        return payload
+    if not new:
+        payload["result"] = "nothing to import: every line is already in the database"
+        return payload
+    import_id = repo.import_records(account, [
+        {"date": x["date"], "type": type_, "amount_cents": x["amount_cents"], "balance_cents": x["balance_cents"],
+         "description": x["description"], "note": x["note"],
+         "status": tx.STATUS_INTERNAL if x["internal"] else ""} for x in new],
+        source="mcp", skipped=len(skipped), detail=args["statement_label"])
+    categorize_service.apply(repo, list(proposed.items()), source="mcp")
+    categorize_service.refresh(repo)
+    payload["import_id"] = import_id
+    payload["result"] = (f"{len(new)} transactions imported (import #{import_id}). "
+                         "The user can undo it in the app: + menu → Connexions IA.")
+    payload["_audit"] = f"import #{import_id} {args['statement_label']} : {len(new)} ligne(s), {len(skipped)} doublon(s)"
+    return payload

@@ -1,7 +1,7 @@
 # Connecteur IA (serveur MCP) — Check Trade
 
-État au **08/12/2026** : **en service** (OAuth + lecture + classement). Reste : import Belfius par
-Claude, annulation groupée. Modèle : le connecteur de Neuf Mètres
+État au **08/12/2026** : **en service** (OAuth + lecture + classement). Import des relevés Belfius
+par Claude inclus. Reste : annulation groupée des classements. Modèle : le connecteur de Neuf Mètres
 (`handball-dashboard/connecteur-ia.md`, `mcp_server/`), réduit à un seul utilisateur.
 
 Objectif : depuis Claude (claude.ai, appli mobile, Claude Code), **fouiller mes dépenses en langage
@@ -59,13 +59,13 @@ centimes en base. Code : `mcp_server/tools.py`.
 | `set_merchant_categories` | jusqu'à 50 règles marchand → catégorie, puis reclassement | `dry_run: true` par défaut : renvoie le nombre de lignes qui changeraient et leurs catégories actuelles ; Claude montre, je valide, il rappelle avec `dry_run: false`. Catégorie inconnue → erreur avec la liste valide (pas de création) |
 | `set_transaction_status` | `active` / `annulee` / `interne` sur une ligne | — |
 | `set_fixed_expense` | marchand compté (ou non) en dépense fixe, ou retour à la détection auto | — |
+| `import_transactions` | importe les lignes d'un relevé (Belfius PDF joint dans la conversation) sur le compte `belfius` | `dry_run: true` par défaut ; **refusé si solde initial + lignes ≠ solde final** au centime ; doublons (même compte, date, montant) ignorés ; avertissement si le solde initial ne suit pas le dernier solde connu ; catégorie proposée → règle seulement pour un marchand encore non classé ; `internal: true` pour les virements entre mes comptes. Annulable en bloc dans l'appli |
 
-Pas d'outil de suppression, pas d'import, rien qui touche à Trade Republic (la synchro reste dans
+Pas d'outil de suppression, rien qui touche à Trade Republic (la synchro reste dans
 l'appli, à cause du 2FA TR). Les règles créées par Claude sont marquées `merchant_rules.source = 'mcp'`
 et chaque appel est noté dans `mcp_audit`.
 
-**Plus tard** : `import_transactions` (relevés Belfius lus par Claude, §4 bis), classement d'une seule
-ligne sans règle, « annuler les classements MCP du jour ».
+**Plus tard** : classement d'une seule ligne sans règle, « annuler les classements MCP du jour ».
 
 ## 4. Aide au classement : comment ça se passe
 
@@ -97,7 +97,11 @@ Belfius ne propose **que des PDF**. Deux voies, pas exclusives :
      relevé** — si ça ne colle pas, rien n'est importé ;
    - je valide, il importe ; l'import a un identifiant (table `imports`) pour l'annuler en bloc.
 
-Recommandation : commencer par **la voie 2** (aucun code de parsing, utile tout de suite pour les
+**Fait (08/12/2026)** : voie 2. Je joins le PDF dans Claude, « importe ce relevé Belfius » → simulation
+(totaux, contrôle des soldes, doublons, catégories) → je valide → import. Annulation : + → Connexions IA →
+« Relevés importés par Claude » → Annuler.
+
+Recommandation initiale : commencer par **la voie 2** (aucun code de parsing, utile tout de suite pour les
 quelques relevés à rattraper) et n'écrire le parseur que si l'import devient mensuel et fastidieux.
 Le contrôle du solde final rend la voie 2 fiable malgré l'extraction par IA.
 

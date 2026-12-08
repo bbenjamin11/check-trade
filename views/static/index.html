@@ -314,6 +314,7 @@ async function loadData() {
   S.categories = d.categories;
   S.fixedManual = (d.fixed && d.fixed.merchants) || {};
   S.tr = d.tr || {};
+  S.accounts = d.accounts || [];
   S.version = d.version || "";
   S.today = new Date();
   computeFixed();
@@ -471,7 +472,7 @@ function renderHome() {
         </div>
       </div>
       <div class="kpis">
-        <div class="kpi"><span class="sub" style="font-size:12px">Solde TR</span><b class="num">${bal ? esc(Number(bal.amount).toLocaleString("fr-BE", { maximumFractionDigits: 0 })) + " " + (bal.currency === "EUR" ? "€" : esc(bal.currency)) : "—"}</b></div>
+        <div class="kpi"><span class="sub" style="font-size:12px">Solde TR</span><b class="num">${bal ? esc(Number(bal.amount).toLocaleString("fr-BE", { maximumFractionDigits: 0 })) + " " + (bal.currency === "EUR" ? "€" : esc(bal.currency)) : "—"}</b>${S.accounts.filter((a) => a.code !== "tr" && a.balance_cents != null).map((a) => `<span class="sub num" style="font-size:12px">${esc(a.label)} ${eur(a.balance_cents)}</span>`).join("")}</div>
         <div class="kpi"><span class="sub" style="font-size:12px">Entrées</span><b class="num">${eur(income)}</b></div>
         <div class="kpi"><span class="sub" style="font-size:12px">Net du mois</span><b class="num" style="color:${income - spent >= 0 ? "var(--down)" : "var(--up)"}">${signed(income - spent)}</b></div>
       </div>
@@ -861,7 +862,7 @@ function addSheet() {
     <button class="menuitem" data-action="pdf"><span class="ico" style="background:#FFEDD5;color:#C2410C">${svg("pdf")}</span><span><b>Importer un relevé PDF</b><small>Trade Republic · les doublons sont ignorés</small></span></button>
     <button class="menuitem" data-action="manual"><span class="ico" style="background:#DCFCE7;color:#15803D">${svg("pen")}</span><span><b>Saisir une opération</b><small>Espèces, oubli, autre banque</small></span></button>
     ${matchMedia("(display-mode: standalone)").matches ? "" : `<a class="menuitem" href="/installer"><span class="ico" style="background:#E0E7FF;color:#3730A3">${svg("phone")}</span><span><b>Installer l'appli</b><small>Icône sur l'écran d'accueil, plein écran</small></span></a>`}
-    <button class="menuitem" data-action="ia"><span class="ico" style="background:#F3E8FF;color:#7E22CE">${svg("spark")}</span><span><b>Connexions IA</b><small>Claude classe et analyse via le connecteur MCP</small></span></button>
+    <button class="menuitem" data-action="ia"><span class="ico" style="background:#F3E8FF;color:#7E22CE">${svg("spark")}</span><span><b>Connexions IA</b><small>Claude classe, analyse et importe tes relevés Belfius</small></span></button>
     <a class="menuitem" href="/api/export.csv"><span class="ico" style="background:var(--soft);color:#374151">${svg("down")}</span><span><b>Exporter en CSV</b><small>Toutes les opérations, ouvrable dans Excel</small></span></a>
     <button class="menuitem" data-action="dedupe"><span class="ico" style="background:var(--soft);color:#374151">${svg("broom")}</span><span><b>Nettoyer les doublons</b><small>Supprime les opérations en double</small></span></button>
     <a class="menuitem" href="/ancien"><span class="ico" style="background:var(--soft);color:#374151">${svg("old")}</span><span><b>Ancienne interface</b><small>Le temps de valider la nouvelle</small></span></a>
@@ -1058,8 +1059,8 @@ const utcDate = (s) => (s ? new Date(s.replace(" ", "T") + "Z") : null);
 const shortDT = (d) => (d ? d.toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "short" }) : "jamais");
 async function iaSheet() {
   openSheet("Connexions IA", `<p class="sub" style="padding:8px 0">Chargement…</p>`, { back: addSheet });
-  let d;
-  try { d = await api("/api/mcp/connections"); }
+  let d, imps = [];
+  try { d = await api("/api/mcp/connections"); imps = (await api("/api/imports")).imports; }
   catch (e) { return openSheet("Connexions IA", `<p class="msg err">❌ ${esc(e.message)}</p>`, { back: addSheet }); }
   const conns = d.connections.length ? d.connections.map((c) => `<div class="row" style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
       <span style="flex:1;min-width:0"><b>${esc(c.client_name || "Client MCP")}</b><br>
@@ -1074,10 +1075,19 @@ async function iaSheet() {
     <p class="sub" style="margin:4px 0 8px">Adresse du connecteur à coller dans Claude (Paramètres → Connecteurs → Ajouter un connecteur personnalisé) :</p>
     <div style="display:flex;gap:8px;align-items:center"><input id="ia-url" readonly value="${esc(d.url)}" style="flex:1;min-width:0">
       <button class="btn primary" data-iacopy>Copier</button></div>
-    <p class="sub" style="font-size:12px;margin:8px 0 16px">Claude peut lire tes opérations et ranger les marchands dans tes catégories (il propose d'abord, puis applique sur ta demande). Il ne peut ni supprimer ni importer.</p>
+    <p class="sub" style="font-size:12px;margin:8px 0 16px">Claude peut lire tes opérations, ranger les marchands dans tes catégories et importer un relevé Belfius (PDF joint dans la conversation). Il propose toujours d'abord, puis applique sur ta demande. Il ne peut rien supprimer.</p>
     <h3 style="margin:8px 0">Connexions actives</h3>${conns}
+    <h3 style="margin:16px 0 8px">Relevés importés par Claude</h3>${imps.length ? imps.map((i) => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)">
+      <span style="flex:1;min-width:0"><b>${esc(i.detail || "Import #" + i.id)}</b><br><small class="sub">${esc(i.account || "")} · ${shortDT(utcDate(i.at))} · ${i.undone_at ? "annulé" : `${i.rows_left} opération${i.rows_left > 1 ? "s" : ""}`}${i.rows_skipped ? ` · ${i.rows_skipped} doublon${i.rows_skipped > 1 ? "s" : ""} ignoré${i.rows_skipped > 1 ? "s" : ""}` : ""}</small></span>
+      ${i.undone_at ? "" : `<button class="btn" data-impundo="${i.id}">Annuler</button>`}</div>`).join("")
+      : `<p class="sub">Aucun. Joins un relevé PDF Belfius dans Claude et demande « importe ce relevé » : il vérifie les soldes et te montre tout avant d'importer.</p>`}
     <h3 style="margin:16px 0 8px">Activité récente</h3>${acts}
   </div>`, { back: addSheet });
+}
+async function importUndo(id) {
+  if (!confirm("Annuler cet import ? Ses opérations seront supprimées.")) return;
+  try { const r = await api(`/api/imports/${id}/undo`, { method: "POST" }); toast(`Import annulé (${r.deleted} opérations)`); await loadData(); iaSheet(); }
+  catch (e) { toast("❌ " + e.message); }
 }
 async function iaRevoke(id) {
   if (!confirm("Retirer cette connexion ? Claude devra être réautorisé.")) return;
@@ -1100,7 +1110,7 @@ async function logout() {
 //  Événements (délégation)
 // ═══════════════════════════════════════════════════════════════════════════
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-go],[data-action],[data-month],[data-cat],[data-tx],[data-quickcat],[data-status],[data-period],[data-ref],[data-todotab],[data-unfix],[data-iarevoke],[data-iacopy],[data-closesheet],[data-sheetback],#tx-excl,#tx-more,#scrim");
+  const el = e.target.closest("[data-go],[data-action],[data-month],[data-cat],[data-tx],[data-quickcat],[data-status],[data-period],[data-ref],[data-todotab],[data-unfix],[data-iarevoke],[data-impundo],[data-iacopy],[data-closesheet],[data-sheetback],#tx-excl,#tx-more,#scrim");
   if (!el) return;
   const ds = el.dataset;
   if (el.id === "scrim" || ds.closesheet !== undefined) return closeSheet();
@@ -1117,6 +1127,7 @@ document.addEventListener("click", (e) => {
     if (a === "logout") return logout();
   }
   if (ds.iarevoke) return iaRevoke(+ds.iarevoke);
+  if (ds.impundo) return importUndo(+ds.impundo);
   if (ds.iacopy !== undefined) {
     const u = $("ia-url").value;
     (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast("Adresse copiée"))

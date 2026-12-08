@@ -229,16 +229,14 @@ def update_category():
 # ---------------------------------------------------------------------------
 
 def _refresh_rows(r: Repository) -> list[list[str]]:
-    """Règles actuelles + détection des paires annulées (un statut posé reste sticky)."""
-    rows = r.load_rows()
-    if not rows:
-        return rows
-    rows = tx.recategorize_rows(rows, user_known_merchants=r.merchant_rules())
-    rows, nb_paired = tx.detect_and_flag_cancellations(rows)
-    stats = _save(r, rows, source="recategorize")
-    if stats["updated"]:
-        logger.info("refresh : %d ligne(s) mises à jour (%d paire(s) annulée(s))",
-                    stats["updated"], nb_paired)
+    """Règles actuelles + détection des paires annulées (un statut posé reste sticky). Lignes TR."""
+    try:
+        n = categorize_service.refresh(r)
+    except RowError as e:
+        logger.warning("refresh impossible : %s", e)
+        n = 0
+    if n:
+        logger.info("refresh : %d ligne(s) mises à jour", n)
     return r.load_rows()
 
 
@@ -261,14 +259,19 @@ def data():
     centimes, négatif = sortie), catégories, dépenses fixes, état Trade Republic.
     """
     r = repo()
-    records = [row_to_record(row) for row in _refresh_rows(r)]
-    keep = ("id", "date", "type", "amount_cents", "description", "merchant", "category", "status")
+    _refresh_rows(r)
+    records = categorize_service.all_records(r)
+    keep = ("id", "date", "type", "amount_cents", "description", "merchant", "category", "status", "account")
+    labels = {a["code"]: a["label"] for a in r.accounts()}
     last_sync = r.get_kv("tr.last_sync") or {}
     return jsonify({
         "transactions": [{k: rec[k] for k in keep} for rec in records],
         "categories": list(tx.load_categories_json().get("categories", {}).keys()),
         "fixed": r.get_kv(FIXED_KEY) or {"merchants": {}},
         "tr": {"balance": r.tr_balance(), "last_sync_at": last_sync.get("last_sync_at")},
+        "accounts": [{"code": c, "label": labels[c], "balance_cents": next(
+            (x["balance_cents"] for x in reversed(records) if x["account"] == c and x["balance_cents"] is not None), None)}
+            for c in labels],
         "version": os.getenv("APP_VERSION") or "dev",
     })
 
@@ -295,6 +298,24 @@ def set_fixed():
     return jsonify({"ok": True, "fixed": data})
 
 
+@api_bp.route("/imports")
+@require_login
+def imports_list():
+    """Imports par lot (relevés lus par Claude), les plus récents d'abord."""
+    return jsonify({"imports": repo().list_imports(20)})
+
+
+@api_bp.route("/imports/<int:import_id>/undo", methods=["POST"])
+@require_login
+def import_undo(import_id: int):
+    """Annule un import par lot : supprime ses lignes (une copie de la base est faite à chaque déploiement)."""
+    n = repo().undo_import(import_id)
+    if n is None:
+        return jsonify({"error": "Import introuvable ou déjà annulé."}), 404
+    logger.info("import %d annulé : %d ligne(s) supprimée(s)", import_id, n)
+    return jsonify({"ok": True, "deleted": n})
+
+
 @api_bp.route("/export.csv")
 @require_login
 def export_csv():
@@ -315,7 +336,8 @@ def transaction_status():
         return jsonify({"error": f"Statut invalide : {status!r}"}), 400
 
     r = repo()
-    rows = r.load_rows()
+    account = r.account_of(int(body["id"])) if str(body.get("id") or "").isdigit() else None
+    rows = r.load_rows(account or "tr")
     idx = tx.find_row_index(
         rows,
         row_id=str(body.get("id") or ""),
@@ -329,7 +351,7 @@ def transaction_status():
     if idx is None:
         return jsonify({"error": "Transaction introuvable."}), 404
     rows[idx][9] = status
-    _save(r, [rows[idx]], source="manual")
+    _save(r, [rows[idx]], source="manual", account=account or "tr")
     return jsonify({"ok": True, "status": status})
 
 

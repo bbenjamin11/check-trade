@@ -135,6 +135,14 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX mcp_audit_at ON mcp_audit(created_at);
     """,
+    # 3 — compte Belfius (relevés PDF lus par Claude via MCP), lien ligne -> import pour l'annuler en bloc
+    """
+    INSERT OR IGNORE INTO accounts (code, label) VALUES ('belfius', 'Belfius');
+    ALTER TABLE transactions ADD COLUMN import_id INTEGER REFERENCES imports(id);
+    CREATE INDEX tx_import ON transactions(import_id);
+    ALTER TABLE imports ADD COLUMN account_id INTEGER REFERENCES accounts(id);
+    ALTER TABLE imports ADD COLUMN undone_at TEXT;
+    """,
 ]
 
 
