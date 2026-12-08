@@ -131,16 +131,16 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 
 ([connecteur-ia.md](connecteur-ia.md))
 
-- [ ] OAuth 2.1 + PKCE intégré (découverte, `/authorize` avec mon mot de passe, `/token`, `/register`, révocation)
-- [ ] Protocole MCP (Streamable HTTP) sur `/mcp`
-- [ ] Outils de lecture : `search_transactions`, `get_spending_summary`, `compare_periods`,
-      `get_monthly_trend`, `get_top_merchants`, `list_categories`, `list_uncategorized`,
-      `get_recurring`, `get_data_issues`, `get_sync_status`
-- [ ] Outils d'écriture avec `dry_run` : `set_merchant_category`, `set_transaction_category`,
-      `set_transaction_status`, `add_note`, **`import_transactions`** (relevés Belfius lus par Claude)
-- [ ] `mcp_audit` + « annuler les classements / imports MCP »
-- [ ] Page Réglages → Connexions IA (adresse à copier, révoquer)
-- [ ] Tests `tests/test_mcp.py`
+- [x] OAuth 2.1 + PKCE intégré (découverte, `/authorize` avec mon mot de passe, `/token`, `/register`, révocation)
+- [x] Protocole MCP (Streamable HTTP, sans état) sur `/mcp`
+- [x] Outils de lecture : `get_overview`, `list_categories`, `list_uncategorized`, `search_transactions`,
+      `get_spending_summary`, `compare_periods`, `get_monthly_trend`, `get_top_merchants`, `get_merchant_details`
+- [x] Outils d'écriture : `set_merchant_categories` (`dry_run` par défaut), `set_transaction_status`, `set_fixed_expense`
+- [x] `mcp_audit` (chaque appel) + règles marquées `source = 'mcp'`
+- [x] Bouton + → Connexions IA (adresse à copier, connexions, activité, retirer)
+- [x] Tests `tests/test_mcp.py`
+- [ ] `import_transactions` (relevés Belfius lus par Claude), classement d'une seule ligne
+- [ ] « Annuler les classements MCP du jour »
 - [ ] *(moi)* Ajouter le connecteur dans claude.ai + Claude Code ; première session de classement
 
 ## Phase 7 — Sauvegardes hors VPS

@@ -56,7 +56,7 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
 | 🔜 | **Analyse « qu'est-ce qui augmente »** | comparaison de périodes, top hausses, non-classés — [analyse-depenses.md](analyse-depenses.md) |
 | 🔜 | **PWA + `/installer`** | icône sur l'écran d'accueil Android — [application-smartphone.md](application-smartphone.md) |
 | 🔜 | **Notifications push** | synchro TR trop ancienne, déploiement réussi, serveur démarré, 3 connexions ratées |
-| 🔜 | **Connecteur IA (MCP)** | fouiller les données depuis Claude, aide au classement — [connecteur-ia.md](connecteur-ia.md) |
+| ✅ | **Connecteur IA (MCP)** | fouiller les données depuis Claude, aide au classement (`/mcp`) — [connecteur-ia.md](connecteur-ia.md) |
 | 🔜 | **Compte Belfius** | relevés PDF (Belfius n'exporte pas en CSV) lus par un parseur ou par Claude via MCP + récurrents extrapolés |
 
 ---
@@ -78,7 +78,7 @@ L'objectif n'est pas de faire un logiciel de compta, mais de répondre vite à t
  │   ├─ parser.py     (PDF TR, marchands, catégories, doublons)    │
  │   ├─ db/           (SQLite : connexion, migrations, requêtes)   │
  │   ├─ notify/       (Web Push VAPID)            🔜               │
- │   └─ mcp_server/   (outils MCP + OAuth)        🔜               │
+ │   └─ mcp_server/   (outils MCP + OAuth)        ✅               │
  └────────────┬────────────────────────────────────────────────────┘
               ▼
    data/check-trade.db (SQLite WAL, volume)  →  sauvegarde chiffrée hors VPS 🔜

@@ -237,6 +237,7 @@ const ICON = {
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
   pin: '<path d="M12 17v5M8 3h8l-1 6 3 3H6l3-3z"/>',
   old: '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
 };
 const svg = (name, size = 22, sw = 2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
@@ -860,6 +861,7 @@ function addSheet() {
     <button class="menuitem" data-action="pdf"><span class="ico" style="background:#FFEDD5;color:#C2410C">${svg("pdf")}</span><span><b>Importer un relevé PDF</b><small>Trade Republic · les doublons sont ignorés</small></span></button>
     <button class="menuitem" data-action="manual"><span class="ico" style="background:#DCFCE7;color:#15803D">${svg("pen")}</span><span><b>Saisir une opération</b><small>Espèces, oubli, autre banque</small></span></button>
     ${matchMedia("(display-mode: standalone)").matches ? "" : `<a class="menuitem" href="/installer"><span class="ico" style="background:#E0E7FF;color:#3730A3">${svg("phone")}</span><span><b>Installer l'appli</b><small>Icône sur l'écran d'accueil, plein écran</small></span></a>`}
+    <button class="menuitem" data-action="ia"><span class="ico" style="background:#F3E8FF;color:#7E22CE">${svg("spark")}</span><span><b>Connexions IA</b><small>Claude classe et analyse via le connecteur MCP</small></span></button>
     <a class="menuitem" href="/api/export.csv"><span class="ico" style="background:var(--soft);color:#374151">${svg("down")}</span><span><b>Exporter en CSV</b><small>Toutes les opérations, ouvrable dans Excel</small></span></a>
     <button class="menuitem" data-action="dedupe"><span class="ico" style="background:var(--soft);color:#374151">${svg("broom")}</span><span><b>Nettoyer les doublons</b><small>Supprime les opérations en double</small></span></button>
     <a class="menuitem" href="/ancien"><span class="ico" style="background:var(--soft);color:#374151">${svg("old")}</span><span><b>Ancienne interface</b><small>Le temps de valider la nouvelle</small></span></a>
@@ -1051,6 +1053,38 @@ async function trVerify(code, full) {
   } catch (err) { trStop(); trMsg("err", "❌ " + err.message); }
 }
 
+// ── Connexions IA (connecteur MCP) ──────────────────────────────────────────
+const utcDate = (s) => (s ? new Date(s.replace(" ", "T") + "Z") : null);
+const shortDT = (d) => (d ? d.toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "short" }) : "jamais");
+async function iaSheet() {
+  openSheet("Connexions IA", `<p class="sub" style="padding:8px 0">Chargement…</p>`, { back: addSheet });
+  let d;
+  try { d = await api("/api/mcp/connections"); }
+  catch (e) { return openSheet("Connexions IA", `<p class="msg err">❌ ${esc(e.message)}</p>`, { back: addSheet }); }
+  const conns = d.connections.length ? d.connections.map((c) => `<div class="row" style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
+      <span style="flex:1;min-width:0"><b>${esc(c.client_name || "Client MCP")}</b><br>
+      <small class="sub">Autorisé le ${shortDT(utcDate(c.created_at))} · dernier usage ${shortDT(utcDate(c.last_used_at))} · ${c.calls} appel${c.calls > 1 ? "s" : ""}</small></span>
+      <button class="btn" data-iarevoke="${c.id}">Retirer</button></div>`).join("")
+    : `<p class="sub">Aucune connexion. Ajoute le connecteur dans Claude avec l'adresse ci-dessus : une page te demandera ton mot de passe puis ton accord.</p>`;
+  const acts = d.activity.length ? d.activity.map((a) => `<div style="display:flex;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line)">
+      <span class="sub" style="white-space:nowrap">${shortDT(utcDate(a.created_at))}</span>
+      <span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(a.tool || "")}</b>${a.status !== "ok" ? ` <span style="color:#B91C1C">(${esc(a.status)})</span>` : ""}${a.detail ? ` · ${esc(a.detail)}` : ""}</span></div>`).join("")
+    : `<p class="sub">Rien pour l'instant.</p>`;
+  openSheet("Connexions IA", `<div>
+    <p class="sub" style="margin:4px 0 8px">Adresse du connecteur à coller dans Claude (Paramètres → Connecteurs → Ajouter un connecteur personnalisé) :</p>
+    <div style="display:flex;gap:8px;align-items:center"><input id="ia-url" readonly value="${esc(d.url)}" style="flex:1;min-width:0">
+      <button class="btn primary" data-iacopy>Copier</button></div>
+    <p class="sub" style="font-size:12px;margin:8px 0 16px">Claude peut lire tes opérations et ranger les marchands dans tes catégories (il propose d'abord, puis applique sur ta demande). Il ne peut ni supprimer ni importer.</p>
+    <h3 style="margin:8px 0">Connexions actives</h3>${conns}
+    <h3 style="margin:16px 0 8px">Activité récente</h3>${acts}
+  </div>`, { back: addSheet });
+}
+async function iaRevoke(id) {
+  if (!confirm("Retirer cette connexion ? Claude devra être réautorisé.")) return;
+  try { await api(`/api/mcp/connections/${id}/revoke`, { method: "POST" }); toast("Connexion retirée"); iaSheet(); }
+  catch (e) { toast("❌ " + e.message); }
+}
+
 async function dedupe() {
   if (!confirm("Supprimer les opérations en double ? (une sauvegarde de la base est faite à chaque déploiement)")) return;
   try { const d = await api("/api/maintenance/dedupe", { method: "POST" }); toast(d.message); await loadData(); }
@@ -1066,7 +1100,7 @@ async function logout() {
 //  Événements (délégation)
 // ═══════════════════════════════════════════════════════════════════════════
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-go],[data-action],[data-month],[data-cat],[data-tx],[data-quickcat],[data-status],[data-period],[data-ref],[data-todotab],[data-unfix],[data-closesheet],[data-sheetback],#tx-excl,#tx-more,#scrim");
+  const el = e.target.closest("[data-go],[data-action],[data-month],[data-cat],[data-tx],[data-quickcat],[data-status],[data-period],[data-ref],[data-todotab],[data-unfix],[data-iarevoke],[data-iacopy],[data-closesheet],[data-sheetback],#tx-excl,#tx-more,#scrim");
   if (!el) return;
   const ds = el.dataset;
   if (el.id === "scrim" || ds.closesheet !== undefined) return closeSheet();
@@ -1079,7 +1113,15 @@ document.addEventListener("click", (e) => {
     if (a === "pdf") return pdfSheet();
     if (a === "manual") return manualSheet();
     if (a === "dedupe") { closeSheet(); return dedupe(); }
+    if (a === "ia") return iaSheet();
     if (a === "logout") return logout();
+  }
+  if (ds.iarevoke) return iaRevoke(+ds.iarevoke);
+  if (ds.iacopy !== undefined) {
+    const u = $("ia-url").value;
+    (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast("Adresse copiée"))
+      .catch(() => { $("ia-url").select(); toast("Sélectionnée : copie-la"); });
+    return;
   }
   if (ds.quickcat) { closeSheet(); return setCategory(ds.merchant, ds.quickcat); }
   if (ds.status) {

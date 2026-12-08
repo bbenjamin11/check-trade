@@ -20,6 +20,7 @@ from flask import Blueprint, Response, jsonify, request
 import parser as tx
 from db.connection import get_db
 from db.repository import Repository, RowError, row_to_record
+from services import categorize_service
 from services.auth_service import AuthService
 from services.credentials_service import TRCredentials
 from services.security_service import SecurityService
@@ -211,13 +212,10 @@ def update_category():
         if not tx.category_exists(c):
             return jsonify({"error": f"Catégorie inconnue : {c!r}"}), 400
 
-    r = repo()
-    for m, c in updates:
-        r.set_merchant_rule(m, c)
-    rows = tx.recategorize_rows(r.load_rows(), user_known_merchants=r.merchant_rules())
-    stats = _save(r, rows, source="recategorize")
-
-    n = stats["updated"]
+    try:
+        n = categorize_service.apply(repo(), updates)
+    except RowError as e:
+        return jsonify({"error": f"Ligne invalide, rien n'a été enregistré : {e}"}), 400
     if len(updates) == 1:
         message = f"Marchand '{updates[0][0]}' → '{updates[0][1]}'. {n} ligne(s) mises à jour."
     else:

@@ -47,5 +47,9 @@ jobs:
           check /manifest.webmanifest 200
           check /sw.js 200
           check /static/icons/icon-512.png 200
+          check /.well-known/oauth-authorization-server 200
+          check /.well-known/oauth-protected-resource/mcp 200
+          check /api/mcp/connections 401
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:5000/mcp); echo "POST /mcp -> $code"; [ "$code" = "401" ]
       - if: failure()
         run: docker logs ct

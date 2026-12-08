@@ -1,6 +1,7 @@
 # Connecteur IA (serveur MCP) — Check Trade
 
-État au **07/12/2026** : **plan**, rien n'est codé. Modèle : le connecteur de Neuf Mètres
+État au **08/12/2026** : **en service** (OAuth + lecture + classement). Reste : import Belfius par
+Claude, annulation groupée. Modèle : le connecteur de Neuf Mètres
 (`handball-dashboard/connecteur-ia.md`, `mcp_server/`), réduit à un seul utilisateur.
 
 Objectif : depuis Claude (claude.ai, appli mobile, Claude Code), **fouiller mes dépenses en langage
@@ -18,7 +19,8 @@ Liens : [README.md](README.md) · [TODO.md](TODO.md) · [analyse-depenses.md](an
 2. La page de connexion de Check Trade s'ouvre (identifiant + mot de passe), puis **« Autoriser Claude ? »**
    avec la liste de ce qu'il pourra lire / modifier.
 3. Claude Code : `claude mcp add --transport http check-trade https://trade-bernotti.duckdns.org/mcp`.
-4. Révoquer : Réglages → Connexions IA → « Retirer l'accès ».
+4. Voir / révoquer : bouton **+** → **Connexions IA** (adresse à copier, connexions actives,
+   activité récente, « Retirer »).
 
 Exemples de questions :
 
@@ -30,55 +32,40 @@ Exemples de questions :
 
 ## 2. Outils
 
-Principe (repris de Neuf Mètres) : **pas de SQL libre**, des outils précis qui réutilisent les mêmes
-calculs que l'appli (`db/repository.py`, `stats/`), donc les mêmes chiffres qu'à l'écran. Chaque
-réponse porte `data_updated_at` (dernière synchro / import). Montants en euros (décimaux) dans les
-réponses, centimes en base.
+Principe (repris de Neuf Mètres) : **pas de SQL libre**, des outils précis qui reprennent les mêmes
+règles que l'appli (dépense = montant < 0 hors annulée/interne/virement interne, « ❓ Divers » = non
+classé, statuts de catégorie ±10 % / +25 %), donc les mêmes chiffres qu'à l'écran. Chaque réponse
+porte `data_updated_at` (dernière synchro / dernière opération). Montants en euros dans les réponses,
+centimes en base. Code : `mcp_server/tools.py`.
 
 ### Lecture
 
 | Outil | Sortie |
 |---|---|
-| `search_transactions` | filtres : période, compte, catégorie, marchand (tolérant aux fautes), montant min/max, statut, `uncategorized_only` ; tri ; paginé |
-| `get_spending_summary` | total dépenses / revenus / net pour une période, par catégorie (et par compte) |
-| `compare_periods` | période A vs B : écart par catégorie puis par marchand, nouveaux marchands, fréquence vs panier moyen |
-| `get_monthly_trend` | série mensuelle (12 mois par défaut) pour une catégorie ou un marchand |
+| `get_overview` | point de départ : nombre d'opérations, période couverte, mois en cours vs moyenne, à classer, fraîcheur |
+| `list_categories` | catégories existantes (noms exacts à réutiliser) avec dépense du mois et moyenne |
+| `list_uncategorized` | marchands en Divers, groupés, triés par montant, avec exemples de libellés bruts ; paginé |
+| `search_transactions` | période, texte (marchand/libellé, sans accents), catégorie, montant min/max, sens, `uncategorized_only` ; paginé |
+| `get_spending_summary` | dépenses / revenus / net d'une période, par catégorie |
+| `compare_periods` | période A vs B par catégorie (statut `down` / `stable` / `watch` / `rising_fast` / `new`) et par marchand |
+| `get_monthly_trend` | série mensuelle (12 mois par défaut) d'une catégorie ou d'un marchand |
 | `get_top_merchants` | marchands les plus coûteux d'une période, avec nombre de passages |
-| `list_categories` | catégories, budget, total du mois en cours |
-| `list_uncategorized` | marchands non classés ou en Divers, groupés, triés par montant total, avec un exemple de description brute |
-| `get_recurring` | dépenses récurrentes détectées (abonnements, prêts, factures) |
-| `get_data_issues` | contrôles qualité ([donnees-sqlite.md](donnees-sqlite.md) §5) : doublons probables, soldes incohérents, marchands mal normalisés, trous de synchro |
-| `get_sync_status` | date de dernière synchro TR / dernier import par compte, nombre de lignes |
+| `get_merchant_details` | un marchand : catégorie, règle, total, historique mensuel, dernières opérations |
 
 ### Écriture (classement)
 
 | Outil | Effet | Garde-fou |
 |---|---|---|
-| `set_merchant_category` | crée/modifie une règle marchand → catégorie et reclasse les lignes concernées | renvoie **le nombre de lignes touchées** ; `dry_run: true` par défaut → Claude montre l'effet, je confirme, il rappelle avec `dry_run: false` |
-| `set_transaction_category` | classe **une** ligne (sans règle) | — |
-| `set_transaction_status` | `annulee` / `interne` / `active` | — |
-| `add_note` | note libre sur une transaction | — |
-| `import_transactions` | ajoute des lignes lues par Claude dans un relevé (Belfius PDF) : compte, date, montant, libellé, contrepartie | `dry_run: true` par défaut : renvoie les doublons détectés, les totaux et le solde final pour comparaison avec le relevé ; je valide avant l'import réel. Lignes marquées `source = 'mcp'` (annulables par import) |
+| `set_merchant_categories` | jusqu'à 50 règles marchand → catégorie, puis reclassement | `dry_run: true` par défaut : renvoie le nombre de lignes qui changeraient et leurs catégories actuelles ; Claude montre, je valide, il rappelle avec `dry_run: false`. Catégorie inconnue → erreur avec la liste valide (pas de création) |
+| `set_transaction_status` | `active` / `annulee` / `interne` sur une ligne | — |
+| `set_fixed_expense` | marchand compté (ou non) en dépense fixe, ou retour à la détection auto | — |
 
-Pas d'outil de suppression, pas d'outil qui touche à Trade Republic (la synchro reste manuelle, dans
-l'appli, à cause du 2FA TR).
+Pas d'outil de suppression, pas d'import, rien qui touche à Trade Republic (la synchro reste dans
+l'appli, à cause du 2FA TR). Les règles créées par Claude sont marquées `merchant_rules.source = 'mcp'`
+et chaque appel est noté dans `mcp_audit`.
 
-Toute écriture est notée dans `mcp_audit` (outil, arguments, lignes touchées, date) et marquée
-`category_source = 'mcp'` / `merchant_rules.source = 'mcp'` : on peut retrouver et annuler ce que
-Claude a classé (« annuler les classements MCP d'aujourd'hui » dans la page Qualité).
-
-## 3. Sécurité
-
-| Point | Règle |
-|---|---|
-| Authentification | **OAuth 2.1** avec PKCE, serveur d'autorisation = l'appli elle-même (comme Neuf Mètres) ; découverte `/.well-known/oauth-protected-resource` et `/.well-known/oauth-authorization-server` ; enregistrement dynamique des clients |
-| Consentement | écran « Autoriser ? » après **identifiant + mot de passe** ; portées affichées : `read`, `write:categories`, `write:import` |
-| Jetons | accès court (1 h), rafraîchissement 30 j, stockés **hachés** ; révocables |
-| Portées | un client peut être limité à `read` (lecture seule) |
-| Données envoyées | les réponses partent chez Anthropic (Claude) : c'est le prix du connecteur. Pas d'IBAN, pas d'identifiant TR dans la base, donc rien de tel ne peut sortir |
-| Limite de débit | par client et par minute |
-| Journal | `mcp_audit` : chaque appel (outil, durée, erreur), sans les réponses |
-| Désactivation | variable `MCP_ENABLED=0` → `/mcp` répond 404 |
+**Plus tard** : `import_transactions` (relevés Belfius lus par Claude, §4 bis), classement d'une seule
+ligne sans règle, « annuler les classements MCP du jour ».
 
 ## 4. Aide au classement : comment ça se passe
 
@@ -92,7 +79,7 @@ Déroulé type :
    `PAY*PATATUS` (2 lignes, 54 €)…
 3. Pour chaque marchand, Claude **propose** une catégorie avec sa raison, ou **me pose la question**
    quand c'est ambigu (« `SARL CFS` : je ne sais pas ce que c'est — c'était quoi ? »).
-4. Il appelle `set_merchant_category` en `dry_run` pour montrer l'effet, je valide (« ok pour tout
+4. Il appelle `set_merchant_categories` en `dry_run` pour montrer l'effet, je valide (« ok pour tout
    sauf le 3 »), il applique.
 
 Option plus tard (pas au début) : une suggestion automatique **dans l'appli** (sans Claude) basée sur
@@ -119,12 +106,13 @@ Le contrôle du solde final rend la voie 2 fiable malgré l'extraction par IA.
 ```
 mcp_server/
   __init__.py
-  protocol.py    # JSON-RPC MCP (Streamable HTTP), initialize / tools/list / tools/call
-  oauth.py       # métadonnées, /authorize, /token, /register, révocation
-  registry.py    # Tool(name, description, schema, handler, scope)
-  read_tools.py  # outils de lecture
-  write_tools.py # outils de classement
-  routes.py      # blueprint Flask /mcp + /.well-known/*
+  protocol.py    # JSON-RPC MCP (initialize, ping, tools/list, tools/call), quota, journal mcp_audit
+  oauth.py       # clients, codes PKCE, jetons hachés, rotation, révocation
+  registry.py    # décorateur @tool, validation des arguments (schéma JSON)
+  tools.py       # outils de lecture et de classement
+  routes.py      # blueprint : /.well-known/*, /oauth/*, /mcp, /api/mcp/connections
+services/categorize_service.py  # simulate / apply (partagé avec /api/categorie)
+db/migrations.py                # version 2 : tables mcp_*
 tests/test_mcp.py
 ```
 

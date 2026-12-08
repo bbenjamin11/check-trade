@@ -81,6 +81,60 @@ MIGRATIONS: list[str] = [
     SELECT month, category, -SUM(amount_cents) / 100.0 AS total_eur, COUNT(*) AS n
     FROM v_expenses GROUP BY month, category;
     """,
+    # 2 — connecteur IA (MCP) : clients OAuth, autorisations, codes, jetons (hachés), journal
+    """
+    CREATE TABLE mcp_clients (
+        id            INTEGER PRIMARY KEY,
+        client_id     TEXT NOT NULL UNIQUE,
+        secret_hash   TEXT,                      -- NULL = client public (PKCE seul)
+        auth_method   TEXT NOT NULL,
+        name          TEXT NOT NULL,
+        redirect_uris TEXT NOT NULL,             -- JSON
+        created_at    TEXT NOT NULL,
+        last_used_at  TEXT
+    );
+
+    CREATE TABLE mcp_grants (
+        id             INTEGER PRIMARY KEY,
+        client_id      INTEGER NOT NULL REFERENCES mcp_clients(id) ON DELETE CASCADE,
+        created_at     TEXT NOT NULL,
+        last_used_at   TEXT,
+        revoked_at     TEXT,
+        revoked_reason TEXT
+    );
+
+    CREATE TABLE mcp_auth_codes (
+        code_hash      TEXT PRIMARY KEY,
+        grant_id       INTEGER NOT NULL REFERENCES mcp_grants(id) ON DELETE CASCADE,
+        redirect_uri   TEXT NOT NULL,
+        code_challenge TEXT NOT NULL,
+        expires_at     TEXT NOT NULL,
+        used_at        TEXT
+    );
+
+    CREATE TABLE mcp_tokens (
+        id         INTEGER PRIMARY KEY,
+        grant_id   INTEGER NOT NULL REFERENCES mcp_grants(id) ON DELETE CASCADE,
+        kind       TEXT NOT NULL,                -- access | refresh
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        revoked_at TEXT
+    );
+
+    -- Chaque appel d'outil (sans la réponse) ; les écritures notent les lignes touchées.
+    CREATE TABLE mcp_audit (
+        id          INTEGER PRIMARY KEY,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+        grant_id    INTEGER,
+        tool        TEXT NOT NULL,
+        args        TEXT NOT NULL DEFAULT '',
+        status      TEXT NOT NULL,               -- ok | error | denied | limited
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        detail      TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX mcp_audit_at ON mcp_audit(created_at);
+    """,
 ]
 
 

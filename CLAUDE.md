@@ -37,6 +37,8 @@ stack et mêmes conventions : s'en inspirer avant d'inventer).
 - Métier : `parser.py` (PDF TR, marchands, catégories, `merge_rows`, `dedupe_rows`,
   `recategorize_rows`, annulations), règles par défaut `data/cathegorie.json` + mes règles en base.
 - Auth : `services/auth_service.py` (un compte, scrypt, session 30 j) ; compte créé par `scripts/set_password.py`.
+- Connecteur IA : `mcp_server/` (OAuth PKCE `oauth.py`, outils `tools.py` via `@tool`, routes `/mcp`,
+  `/oauth/*`, `/.well-known/*`), classement partagé `services/categorize_service.py`.
 - Synchro TR : `services/tr_sync_service.py`, `services/tr_session_store.py`.
 - Front : `views/static/index.html` (JS sans framework, données via `/api/data`, graphiques SVG/CSS) ; ancienne interface `legacy.html` sur `/ancien` (à supprimer).
 - Tests : `python -m pytest -q` (base temporaire par test, `tests/conftest.py`).

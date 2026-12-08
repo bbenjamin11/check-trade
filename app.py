@@ -68,6 +68,11 @@ from controllers.web_controller import web_bp
 app.register_blueprint(api_bp, url_prefix='/api')
 app.register_blueprint(web_bp)
 
+# Connecteur IA (MCP) : /mcp, /oauth/*, /.well-known/* — MCP_ENABLED=0 pour couper
+from mcp_server.routes import mcp_bp
+
+app.register_blueprint(mcp_bp)
+
 # Gestion d'erreurs globale
 @app.errorhandler(404)
 def not_found(error):
