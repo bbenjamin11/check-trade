@@ -30,6 +30,15 @@ médiane mensuelle ; « encore à payer » = attendu − déjà payé ce mois.
 
 **Exclu des totaux** : statuts `annulee` / `interne` et catégorie « 🔄 Virement interne / Non-dépense ».
 
+**Paiements refusés / interrompus** : Trade Republic garde dans l'historique un paiement carte refusé
+(« Omlet Abgelehnt ») ou interrompu (« Amazon Abgebrochen ») avec son montant, alors que rien n'est
+débité. `parser.flag_failed_payments` (appelé par `categorize_service.refresh`) les passe en `annulee`
+si leur statut est encore vide ; le marchand est lu sans ce suffixe (même marchand que le vrai paiement).
+Remettre « active » à la main les fait revenir dans les dépenses (statut sticky).
+
+**Règles par marchand** : une règle au nom exact du marchand gagne toujours ; sinon correspondance
+floue, la clé la plus longue d'abord, jamais pour un nom de 3 lettres ou moins (« LA » ≠ « LA CHAPELLE »).
+
 ## 1. La question de départ
 
 > Mes dépenses ont augmenté. Où ? Courses, Amazon, gadgets, autre chose ? Et tout ce qui n'est pas

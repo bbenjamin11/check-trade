@@ -65,6 +65,19 @@ STATUS_CANCELLED = "annulee"
 STATUS_INTERNAL  = "interne"
 STATUS_EXCLUDED  = frozenset({STATUS_CANCELLED, STATUS_INTERNAL})
 
+# Paiement carte refusé ou interrompu : Trade Republic le montre avec son montant, mais rien
+# n'est débité. Le libellé se termine par le statut (« Omlet Abgelehnt », « Amazon Abgebrochen »,
+# selon la langue de l'appli TR). Voir flag_failed_payments().
+_FAILED_PAYMENT_RE = re.compile(
+    r"\s+(abgelehnt|abgebrochen|declined|rejected|cancell?ed|refus[ée]e?|annul[ée]e?)\s*$",
+    re.I,
+)
+
+
+def is_failed_payment(description: str) -> bool:
+    """Vrai si le libellé TR se termine par un statut de paiement refusé / interrompu."""
+    return bool(_FAILED_PAYMENT_RE.search(description or ""))
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  NORMALISATION MARCHAND
 #  Chaque règle : (regex, nom_normalisé)
@@ -233,9 +246,23 @@ def _known_merchant_match(merchant_upper: str, key: str) -> bool:
     m = merchant_upper.strip()
     if m == ku:
         return True
-    if len(ku) <= 3:
+    if len(ku) <= 3 or len(m) <= 3:
+        # « LA » (LA THIERACHE) ne doit pas prendre la règle de « LA CHAPELLE », ni l'inverse
         return False
     return ku in m or m in ku
+
+
+def _lookup_known_merchant(merchant_upper: str, rules: dict[str, str]) -> str | None:
+    """Règle du marchand : égalité exacte d'abord, puis correspondance floue (clé la plus longue).
+    Sans ça, la règle « SumUp *sprl benetti » (plus longue) passait avant celle de « SumUp »."""
+    m = merchant_upper.strip()
+    for key, cat in rules.items():
+        if key.upper().strip() == m:
+            return cat
+    for key in sorted(rules.keys(), key=len, reverse=True):
+        if _known_merchant_match(m, key):
+            return rules[key]
+    return None
 
 
 def categorize(
@@ -263,14 +290,14 @@ def categorize(
 
     # Priorité 1 : préférences utilisateur (si présentes)
     if user_known_merchants:
-        for key in sorted(user_known_merchants.keys(), key=len, reverse=True):
-            if _known_merchant_match(merch_u, key):
-                return user_known_merchants[key]
+        found = _lookup_known_merchant(merch_u, user_known_merchants)
+        if found:
+            return found
 
     # Priorité 2 : mapping global partagé
-    for key in sorted(known.keys(), key=len, reverse=True):
-        if _known_merchant_match(merch_u, key):
-            return known[key]
+    found = _lookup_known_merchant(merch_u, known)
+    if found:
+        return found
 
     for name in order:
         if name == "known_merchants" or name not in cats:
@@ -315,6 +342,8 @@ def _clean_raw(raw: str) -> str:
     s = re.sub(r"^\d+\.\d{4,}\s+", "", s)
     # Suffixe "null"
     s = re.sub(r"null$", "", s, flags=re.I)
+    # Statut d'un paiement refusé ("Omlet Abgelehnt" -> "Omlet", même marchand que le vrai paiement)
+    s = _FAILED_PAYMENT_RE.sub("", s)
     # Références commande Amazon "*XXXXXXXX"
     s = re.sub(r"\*[A-Z0-9]{6,12}\d?$", "", s)
     return s.strip()
@@ -767,6 +796,25 @@ def detect_and_flag_cancellations(
             rows[best[0]][9] = STATUS_CANCELLED
             paired += 1
     return rows, paired
+
+
+def flag_failed_payments(rows: list[list[str]]) -> tuple[list[list[str]], int]:
+    """
+    Marque STATUS="annulee" les sorties dont le libellé finit par un statut de paiement refusé
+    ou interrompu (« Abgelehnt », « Abgebrochen »…) : aucun argent n'a quitté le compte.
+    Ne touche JAMAIS une ligne dont le STATUS est déjà posé (choix sticky : remettre
+    « active » à la main garde la ligne dans les dépenses).
+    Retourne (lignes, nombre de lignes marquées).
+    """
+    rows = [normalize_row_width(r) for r in rows]
+    flagged = 0
+    for r in rows:
+        if r[9].strip() or eur_to_cents(r[3]) <= 0:
+            continue
+        if is_failed_payment(r[5]):
+            r[9] = STATUS_CANCELLED
+            flagged += 1
+    return rows, flagged
 
 
 def find_row_index(

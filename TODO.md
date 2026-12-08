@@ -111,6 +111,8 @@ enregistrés par Chrome, **pas de double authentification** pour l'instant.
 - [ ] Table `categories` + budgets mensuels
 - [ ] Page **« Qualité »** : doublons probables, soldes incohérents, trous de synchro, montants inhabituels
 - [x] Vue mobile (cartes au lieu du tableau)
+- [x] Paiements refusés / interrompus (« Abgelehnt », « Abgebrochen ») passés en `annulee` automatiquement
+- [x] Règle exacte du marchand prioritaire sur une règle floue plus longue (SumUp, « LA … »)
 
 ## Phase 5 — Smartphone : PWA + notifications
 
